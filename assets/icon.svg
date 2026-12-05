@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a1a2e"/>
+      <stop offset="100%" style="stop-color:#16213e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#00d4aa"/>
+      <stop offset="100%" style="stop-color:#00b894"/>
+    </linearGradient>
+  </defs>
+  <!-- Background -->
+  <rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+  <!-- Outer ring -->
+  <circle cx="512" cy="512" r="420" fill="none" stroke="url(#accent)" stroke-width="24" stroke-dasharray="2638 2638" stroke-dashoffset="0"/>
+  <!-- Inner ring segments (representing intervals) -->
+  <g fill="none" stroke="url(#accent)" stroke-width="16" stroke-linecap="round">
+    <path d="M 512 142 A 370 370 0 0 1 780 320" stroke-dasharray="300 200"/>
+    <path d="M 780 320 A 370 370 0 0 1 882 512" stroke-dasharray="300 200"/>
+    <path d="M 882 512 A 370 370 0 0 1 780 704" stroke-dasharray="300 200"/>
+    <path d="M 780 704 A 370 370 0 0 1 512 882" stroke-dasharray="300 200"/>
+    <path d="M 512 882 A 370 370 0 0 1 244 704" stroke-dasharray="300 200"/>
+    <path d="M 244 704 A 370 370 0 0 1 142 512" stroke-dasharray="300 200"/>
+    <path d="M 142 512 A 370 370 0 0 1 244 320" stroke-dasharray="300 200"/>
+    <path d="M 244 320 A 370 370 0 0 1 512 142" stroke-dasharray="300 200"/>
+  </g>
+  <!-- Center "X" for TopX -->
+  <text x="512" y="550" font-family="system-ui, sans-serif" font-size="280" font-weight="bold" fill="url(#accent)" text-anchor="middle" dominant-baseline="middle">X</text>
+  <!-- Small "Top" text -->
+  <text x="512" y="320" font-family="system-ui, sans-serif" font-size="80" font-weight="600" fill="#ffffff" text-anchor="middle" dominant-baseline="middle" opacity="0.9">TOP</text>
+  <!-- Rep counter style dots -->
+  <g fill="url(#accent)">
+    <circle cx="512" cy="720" r="12"/>
+    <circle cx="512" cy="755" r="12"/>
+    <circle cx="512" cy="790" r="12"/>
+  </g>
+</svg>
