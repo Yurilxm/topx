@@ -173,7 +173,7 @@ export default function WorkoutEditorScreen() {
 
           {/* Presets Top */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Top (repetições por série)</Text>
+            <Text style={styles.sectionLabel}>Top</Text>
             <View style={styles.presetRow}>
               {TOP_PRESETS.map((preset) => (
                 <TouchableOpacity
@@ -214,7 +214,7 @@ export default function WorkoutEditorScreen() {
               style={styles.inputItem}
             />
             <NumberInput
-              label="Repetições/série"
+              label="Repetições"
               value={repsPerSet}
               onValueChange={setRepsPerSet}
               min={1}

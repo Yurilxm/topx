@@ -19,15 +19,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useWorkouts, useAddWorkout, useDeleteWorkout, useDuplicateWorkout } from '../../context/WorkoutContext';
+import { useWorkouts, useDeleteWorkout, useDuplicateWorkout } from '../../context/WorkoutContext';
 import { Workout } from '../../types/workout';
 import { Button } from '../../components/Button';
-import { NumberInput } from '../../components/Input';
 import { Loading, WorkoutCardSkeleton } from '../../components/Loading';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
 import { formatWorkoutSummary } from '../../utils/format';
-import { DEFAULT_WORKOUT } from '../../types/workout';
 
 interface WorkoutCardProps {
   workout: Workout;
@@ -84,7 +82,6 @@ function WorkoutCard({ workout, onPress, onEdit, onDuplicate, onDelete }: Workou
 
 export default function WorkoutListScreen() {
   const { workouts, isLoading } = useWorkouts();
-  const addWorkout = useAddWorkout();
   const deleteWorkout = useDeleteWorkout();
   const duplicateWorkout = useDuplicateWorkout();
   const [refreshing, setRefreshing] = React.useState(false);
@@ -131,16 +128,9 @@ export default function WorkoutListScreen() {
   }, []);
 
   const handleCreateNew = useCallback(async () => {
-    // Criar treino padrão e ir para editor
-    const newWorkout = { ...DEFAULT_WORKOUT, name: 'Novo treino' };
-    const result = await addWorkout(newWorkout);
-    if (result.success) {
-      // Precisamos obter o ID do treino recém-criado
-      // Como o createWorkout não retorna o ID, vamos recarregar e pegar o último
-      // Por simplicidade, navegar para a lista e o usuário pode editar
-      router.push('/(auth)/editor');
-    }
-  }, [addWorkout]);
+    // Navegar direto para o editor (novo treino) - o editor cria ao salvar
+    router.push('/(auth)/editor');
+  }, []);
 
   const renderItem = useCallback(({ item }: { item: Workout }) => (
     <WorkoutCard

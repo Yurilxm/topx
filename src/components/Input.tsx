@@ -1,8 +1,9 @@
 /**
  * Input numérico com botões +/-.
+ * Permite campo vazio durante edição; valida no blur/submit.
  */
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { TextInputProps } from 'react-native';
 import {
   View,
@@ -41,33 +42,64 @@ export function NumberInput({
   style,
   ...props
 }: NumberInputProps) {
+  // Estado local para permitir campo vazio durante edição
+  const [displayValue, setDisplayValue] = useState(value.toString());
+  const [isFocused, setIsFocused] = useState(false);
+
+  // Sincronizar displayValue com value prop quando não está focado
+  useEffect(() => {
+    if (!isFocused) {
+      setDisplayValue(value.toString());
+    }
+  }, [value, isFocused]);
+
   const handleIncrement = () => {
     if (disabled) return;
-    onValueChange(Math.min(value + step, max));
+    const newVal = Math.min(value + step, max);
+    onValueChange(newVal);
+    setDisplayValue(newVal.toString());
   };
 
   const handleDecrement = () => {
     if (disabled) return;
-    onValueChange(Math.max(value - step, min));
+    const newVal = Math.max(value - step, min);
+    onValueChange(newVal);
+    setDisplayValue(newVal.toString());
   };
 
   const handleTextChange = (text: string) => {
     if (disabled) return;
     // Só permite dígitos
     const digitsOnly = text.replace(/\D/g, '');
-    if (digitsOnly === '') {
-      onValueChange(min);
-      return;
+    setDisplayValue(digitsOnly);
+
+    // Só chama onValueChange se tiver dígitos (permite apagar tudo)
+    if (digitsOnly !== '') {
+      const num = parseInt(digitsOnly, 10);
+      if (!isNaN(num)) {
+        onValueChange(Math.min(Math.max(num, min), max));
+      }
     }
-    const num = parseInt(digitsOnly, 10);
-    if (!isNaN(num)) {
-      onValueChange(Math.min(Math.max(num, min), max));
-    }
+    // Se vazio, não chama onValueChange - mantém o value anterior no pai
+    // A validação final acontece no blur
+  };
+
+  const handleFocus = () => {
+    setIsFocused(true);
   };
 
   const handleBlur = () => {
-    // Garantir valor válido ao sair do campo
-    onValueChange(Math.min(Math.max(value, min), max));
+    setIsFocused(false);
+    // Validar e corrigir ao sair do campo
+    const digitsOnly = displayValue.replace(/\D/g, '');
+    if (digitsOnly === '') {
+      onValueChange(min);
+    } else {
+      const num = parseInt(digitsOnly, 10);
+      if (!isNaN(num)) {
+        onValueChange(Math.min(Math.max(num, min), max));
+      }
+    }
   };
 
   return (
@@ -90,8 +122,9 @@ export function NumberInput({
             error && styles.inputError,
             disabled && styles.inputDisabled,
           ]}
-          value={value.toString()}
+          value={displayValue}
           onChangeText={handleTextChange}
+          onFocus={handleFocus}
           onBlur={handleBlur}
           keyboardType="numeric"
           textAlign="center"

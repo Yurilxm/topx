@@ -1,10 +1,17 @@
 # TopX - Treino de Flexão no Top
 
-Aplicativo React Native/Expo para treinos de flexão no estilo "Top" (tempo por repetição).
+Aplicativo React Native/Expo para treinos de flexão no estilo "Top" (uma repetição a cada intervalo).
 
 ## 🎯 Sobre
 
-O TopX é um timer especializado para treinos de flexão onde cada repetição deve ser executada em um tempo fixo (o "Top"). Por exemplo, no "Top 2", cada flexão deve durar 2 segundos (1s descendo, 1s subindo).
+O TopX é um timer especializado para treinos de flexão no método "Top". O "Top" define o intervalo entre repetições: a cada bip, você faz **uma flexão** e permanece na posição (prancha alta) até o próximo bip.
+
+**Exemplos:**
+- **Top 2**: Bip a cada 2 segundos → faz 1 flexão, fica em prancha alta ~1s, próximo bip
+- **Top 5**: Bip a cada 5 segundos → faz 1 flexão, fica em prancha alta ~4s, próximo bip
+- **Top 10**: Intervalo maior, mais tempo em isometria
+
+> O foco não é "fazer a flexão devagar" (embora possa), mas sim **manter a tensão** na posição de flexão entre os bipes. O treino alterna trabalho (flexão + isometria) e descanso entre séries.
 
 ## ✨ Funcionalidades
 
@@ -276,4 +283,4 @@ MIT License - veja [LICENSE](LICENSE) para detalhes.
 
 ---
 
-**Desenvolvido com** ❤️ **usando Expo SDK 58 + React Native 0.76 + TypeScript**
+**Desenvolvido usando** Expo SDK 58 + React Native 0.76 + TypeScript
