@@ -12,7 +12,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   ViewStyle,
-  TextStyle,
 } from 'react-native';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../constants/theme';
 
@@ -27,6 +26,9 @@ interface NumberInputProps extends Omit<TextInputProps, 'value' | 'onChangeText'
   disabled?: boolean;
   error?: string;
   style?: ViewStyle;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  testID?: string;
 }
 
 export function NumberInput({
@@ -40,6 +42,9 @@ export function NumberInput({
   disabled = false,
   error,
   style,
+  accessibilityLabel,
+  accessibilityHint,
+  testID,
   ...props
 }: NumberInputProps) {
   // Estado local para permitir campo vazio durante edição
@@ -49,6 +54,7 @@ export function NumberInput({
   // Sincronizar displayValue com value prop quando não está focado
   useEffect(() => {
     if (!isFocused) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDisplayValue(value.toString());
     }
   }, [value, isFocused]);
@@ -102,6 +108,9 @@ export function NumberInput({
     }
   };
 
+  const inputAccessibilityLabel = accessibilityLabel || label;
+  const inputAccessibilityHint = accessibilityHint || `${label}: ${value}. Toque para editar`;
+
   return (
     <View style={[styles.container, style]}>
       <Text style={styles.label}>{label}</Text>
@@ -110,8 +119,10 @@ export function NumberInput({
           style={[styles.button, styles.decrementButton, disabled && styles.buttonDisabled]}
           onPress={handleDecrement}
           activeOpacity={0.7}
-          accessibilityLabel="Decrementar"
+          accessibilityLabel={`Diminuir ${label}`}
+          accessibilityHint="Toque duas vezes para decrementar"
           accessibilityRole="button"
+          accessibilityState={{ disabled }}
         >
           <Text style={[styles.buttonText, disabled && styles.buttonTextDisabled]}>−</Text>
         </TouchableOpacity>
@@ -131,7 +142,10 @@ export function NumberInput({
           editable={!disabled}
           maxLength={3}
           selectTextOnFocus={true}
-          testID="number-input"
+          testID={testID || 'number-input'}
+          accessibilityLabel={inputAccessibilityLabel}
+          accessibilityHint={inputAccessibilityHint}
+          accessibilityValue={{ min, max, now: value }}
           {...props}
         />
 
@@ -139,14 +153,16 @@ export function NumberInput({
           style={[styles.button, styles.incrementButton, disabled && styles.buttonDisabled]}
           onPress={handleIncrement}
           activeOpacity={0.7}
-          accessibilityLabel="Incrementar"
+          accessibilityLabel={`Aumentar ${label}`}
+          accessibilityHint="Toque duas vezes para incrementar"
           accessibilityRole="button"
+          accessibilityState={{ disabled }}
         >
           <Text style={[styles.buttonText, disabled && styles.buttonTextDisabled]}>+</Text>
         </TouchableOpacity>
       </View>
       {unit && <Text style={styles.unit}>{unit}</Text>}
-      {error && <Text style={styles.errorText}>{error}</Text>}
+      {error && <Text style={styles.errorText} accessibilityLiveRegion="polite">{error}</Text>}
     </View>
   );
 }

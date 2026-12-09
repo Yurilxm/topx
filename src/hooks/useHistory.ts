@@ -19,7 +19,16 @@ export function useHistory() {
   }, []);
 
   useEffect(() => {
-    refreshHistory().then(() => setIsLoading(false));
+    let isMounted = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    refreshHistory().then(() => {
+      if (isMounted) {
+        setIsLoading(false);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
   }, [refreshHistory]);
 
   const addSession = useCallback(async (session: Omit<HistoryItem, 'id'>) => {

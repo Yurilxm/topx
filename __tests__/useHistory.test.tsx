@@ -4,6 +4,7 @@
 
 import React from 'react';
 import { render, act, waitFor, fireEvent } from '@testing-library/react-native';
+import { Text, Button } from 'react-native';
 import { useHistory } from '../src/hooks/useHistory';
 import * as historyStorage from '../src/utils/historyStorage';
 
@@ -64,8 +65,6 @@ function HistoryTestComponent() {
     </React.Fragment>
   );
 }
-
-const { Text, Button } = require('react-native');
 
 describe('useHistory', () => {
   beforeEach(() => {

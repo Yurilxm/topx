@@ -66,7 +66,9 @@ export function useSettings(): Settings & SettingsActions {
     }
   }, []);
 
+  // Load settings on mount
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSettings();
   }, [loadSettings]);
 

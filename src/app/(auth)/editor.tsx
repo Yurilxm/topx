@@ -17,13 +17,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useWorkouts, useUpdateWorkout, useGetWorkout, useAddWorkout } from '../../context/WorkoutContext';
-import { Workout } from '../../types/workout';
-import { validateWorkout } from '../../types/workout';
+import { useUpdateWorkout, useGetWorkout, useAddWorkout } from '../../context/WorkoutContext';
+import { Workout, validateWorkout, DEFAULT_WORKOUT } from '../../types/workout';
 import { Button } from '../../components/Button';
 import { NumberInput } from '../../components/Input';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
-import { DEFAULT_WORKOUT } from '../../types/workout';
 
 const TOP_PRESETS = [
   { label: 'Top 2', value: 2, color: '#4ECDC4' },
@@ -37,39 +35,66 @@ export default function WorkoutEditorScreen() {
   const getWorkout = useGetWorkout();
   const updateWorkout = useUpdateWorkout();
   const createWorkout = useAddWorkout();
-  const { workouts } = useWorkouts();
 
-  const [name, setName] = useState('');
-  const [sets, setSets] = useState(DEFAULT_WORKOUT.sets);
-  const [repsPerSet, setRepsPerSet] = useState(DEFAULT_WORKOUT.repsPerSet);
-  const [top, setTop] = useState(DEFAULT_WORKOUT.top);
-  const [restSeconds, setRestSeconds] = useState(DEFAULT_WORKOUT.restSeconds);
-  const [prepSeconds, setPrepSeconds] = useState(DEFAULT_WORKOUT.prepSeconds);
+  // Initialize form state with defaults or loaded workout
+  const [formData, setFormData] = useState<{
+    name: string;
+    sets: number;
+    repsPerSet: number;
+    top: number;
+    restSeconds: number;
+    prepSeconds: number;
+  }>(() => {
+    if (workoutId) {
+      const workout = getWorkout(workoutId);
+      if (workout) {
+        return {
+          name: workout.name,
+          sets: workout.sets,
+          repsPerSet: workout.repsPerSet,
+          top: workout.top,
+          restSeconds: workout.restSeconds,
+          prepSeconds: workout.prepSeconds,
+        };
+      }
+    }
+    return {
+      name: 'Novo treino',
+      sets: DEFAULT_WORKOUT.sets,
+      repsPerSet: DEFAULT_WORKOUT.repsPerSet,
+      top: DEFAULT_WORKOUT.top,
+      restSeconds: DEFAULT_WORKOUT.restSeconds,
+      prepSeconds: DEFAULT_WORKOUT.prepSeconds,
+    };
+  });
+
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof Workout, string>>>({});
 
-  // Carregar treino existente ou usar defaults
+  // Update form when workoutId changes (for editing different workouts)
   useEffect(() => {
     if (workoutId) {
       const workout = getWorkout(workoutId);
       if (workout) {
-        setName(workout.name);
-        setSets(workout.sets);
-        setRepsPerSet(workout.repsPerSet);
-        setTop(workout.top);
-        setRestSeconds(workout.restSeconds);
-        setPrepSeconds(workout.prepSeconds);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setFormData({
+          name: workout.name,
+          sets: workout.sets,
+          repsPerSet: workout.repsPerSet,
+          top: workout.top,
+          restSeconds: workout.restSeconds,
+          prepSeconds: workout.prepSeconds,
+        });
       }
-    } else {
-      // Novo treino - defaults
-      setName('Novo treino');
-      setSets(DEFAULT_WORKOUT.sets);
-      setRepsPerSet(DEFAULT_WORKOUT.repsPerSet);
-      setTop(DEFAULT_WORKOUT.top);
-      setRestSeconds(DEFAULT_WORKOUT.restSeconds);
-      setPrepSeconds(DEFAULT_WORKOUT.prepSeconds);
     }
   }, [workoutId, getWorkout]);
+
+  const { name, sets, repsPerSet, top, restSeconds, prepSeconds } = formData;
+
+  const updateForm = useCallback(<T extends keyof typeof formData>(field: T, value: (typeof formData)[T]) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+    setErrors(prev => ({ ...prev, [field]: undefined }));
+  }, []);
 
   const validate = useCallback(() => {
     const workout: Workout = {
@@ -120,14 +145,12 @@ export default function WorkoutEditorScreen() {
   }, [workoutId, name, sets, repsPerSet, top, restSeconds, prepSeconds, validate, updateWorkout, createWorkout]);
 
   const handleTopSelect = useCallback((value: number) => {
-    setTop(value);
-    setErrors(prev => ({ ...prev, top: undefined }));
-  }, []);
+    updateForm('top', value);
+  }, [updateForm]);
 
   const handleNameChange = useCallback((text: string) => {
-    setName(text);
-    setErrors(prev => ({ ...prev, name: undefined }));
-  }, []);
+    updateForm('name', text);
+  }, [updateForm]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -166,9 +189,14 @@ export default function WorkoutEditorScreen() {
                 maxLength={30}
                 autoCapitalize="words"
                 autoCorrect={false}
+                accessibilityLabel="Nome do treino"
+                accessibilityHint="Digite o nome do seu treino"
+                testID="workout-name-input"
               />
             </View>
-            {errors.name && <Text style={styles.errorText}>{errors.name}</Text>}
+            {errors.name && (
+              <Text style={styles.errorText} accessibilityLiveRegion="polite">{errors.name}</Text>
+            )}
           </View>
 
           {/* Presets Top */}
@@ -187,6 +215,8 @@ export default function WorkoutEditorScreen() {
                   activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityState={{ selected: top === preset.value }}
+                  accessibilityLabel={`${preset.label}${top === preset.value ? ', selecionado' : ''}`}
+                  accessibilityHint={top === preset.value ? 'Já selecionado' : 'Toque duas vezes para selecionar'}
                 >
                   <Text style={[
                     styles.presetButtonText,
@@ -206,44 +236,52 @@ export default function WorkoutEditorScreen() {
             <NumberInput
               label="Séries"
               value={sets}
-              onValueChange={setSets}
+              onValueChange={v => updateForm('sets', v)}
               min={1}
               max={99}
               unit="séries"
               error={errors.sets}
               style={styles.inputItem}
+              accessibilityLabel="Número de séries"
+              accessibilityHint="Quantas séries você vai fazer. Valor atual: séries"
             />
             <NumberInput
               label="Repetições"
               value={repsPerSet}
-              onValueChange={setRepsPerSet}
+              onValueChange={v => updateForm('repsPerSet', v)}
               min={1}
               max={99}
               unit="reps"
               error={errors.repsPerSet}
               style={styles.inputItem}
+              accessibilityLabel="Repetições por série"
+              accessibilityHint="Quantas repetições em cada série. Valor atual: repetições"
             />
             <NumberInput
               label="Descanso (s)"
               value={restSeconds}
-              onValueChange={setRestSeconds}
+              onValueChange={v => updateForm('restSeconds', v)}
               min={0}
               max={300}
               step={5}
               unit="segundos"
               error={errors.restSeconds}
               style={styles.inputItem}
+              accessibilityLabel="Tempo de descanso entre séries"
+              accessibilityHint="Segundos de descanso. Zero para pular descanso. Valor atual: segundos"
             />
             <NumberInput
               label="Preparação (s)"
               value={prepSeconds}
-              onValueChange={setPrepSeconds}
+              onValueChange={v => updateForm('prepSeconds', v)}
               min={0}
               max={60}
               step={5}
               unit="segundos"
               error={errors.prepSeconds}
               style={styles.inputItem}
+              accessibilityLabel="Tempo de preparação"
+              accessibilityHint="Segundos antes de começar a primeira série. Valor atual: segundos"
             />
           </View>
 

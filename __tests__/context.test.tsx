@@ -3,7 +3,8 @@
  */
 
 import React from 'react';
-import { render, act, fireEvent } from '@testing-library/react-native';
+import { render, act, fireEvent, waitFor } from '@testing-library/react-native';
+import { Text, Button } from 'react-native';
 import { WorkoutProvider, useWorkouts, useAddWorkout, useUpdateWorkout, useDeleteWorkout, useDuplicateWorkout, useGetWorkout } from '../src/context/WorkoutContext';
 import { Workout } from '../src/types/workout';
 import * as storage from '../src/utils/storage';
@@ -74,9 +75,6 @@ function TestComponent() {
   );
 }
 
-// Import components
-const { Text, Button } = require('react-native');
-
 describe('WorkoutContext', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -100,15 +98,14 @@ describe('WorkoutContext', () => {
     );
 
     // Aguardar carregamento
-    await act(async () => {
-      await new Promise(r => setTimeout(r, 10));
-    });
-
-    expect(getByTestId('workouts-count').props.children).toBe(2);
+    await waitFor(() => expect(getByTestId('workouts-count').props.children).toBe(2));
   });
 
   it('mostra loading inicial', async () => {
-    (storage.loadWorkouts as jest.Mock).mockImplementation(() => new Promise(r => setTimeout(() => r(mockWorkouts), 100)));
+    let resolveLoad: (value: Workout[]) => void;
+    const loadPromise = new Promise<Workout[]>((resolve) => { resolveLoad = resolve; });
+    (storage.loadWorkouts as jest.Mock).mockReturnValue(loadPromise);
+    (storage.initializeDefaultWorkout as jest.Mock).mockResolvedValue('default-id');
 
     const { getByTestId } = await render(
       <WorkoutProvider>
@@ -116,7 +113,16 @@ describe('WorkoutContext', () => {
       </WorkoutProvider>
     );
 
+    // Should show loading=true initially
     expect(getByTestId('loading').props.children).toBe('true');
+
+    // Resolve the promise
+    await act(async () => {
+      resolveLoad!(mockWorkouts);
+    });
+
+    // Wait for loading to become false
+    await waitFor(() => expect(getByTestId('loading').props.children).toBe('false'));
   });
 
   it('addWorkout adiciona treino', async () => {
@@ -126,14 +132,16 @@ describe('WorkoutContext', () => {
       </WorkoutProvider>
     );
 
+    // Wait for workouts to load
+    await waitFor(() => expect(getByTestId('workouts-count').props.children).toBe(2));
+
     await act(async () => {
       fireEvent.press(getByTestId('add-btn'));
-      await new Promise(r => setTimeout(r, 10));
     });
 
-    expect(storage.addWorkout).toHaveBeenCalledWith(
+    await waitFor(() => expect(storage.addWorkout).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'New' })
-    );
+    ));
   });
 
   it('updateWorkout atualiza treino', async () => {
@@ -143,12 +151,14 @@ describe('WorkoutContext', () => {
       </WorkoutProvider>
     );
 
+    // Wait for workouts to load
+    await waitFor(() => expect(getByTestId('workouts-count').props.children).toBe(2));
+
     await act(async () => {
       fireEvent.press(getByTestId('update-btn'));
-      await new Promise(r => setTimeout(r, 10));
     });
 
-    expect(storage.updateWorkout).toHaveBeenCalledWith('1', expect.objectContaining({ name: 'Updated' }));
+    await waitFor(() => expect(storage.updateWorkout).toHaveBeenCalledWith('1', expect.objectContaining({ name: 'Updated' })));
   });
 
   it('deleteWorkout remove treino', async () => {
@@ -158,12 +168,14 @@ describe('WorkoutContext', () => {
       </WorkoutProvider>
     );
 
+    // Wait for workouts to load
+    await waitFor(() => expect(getByTestId('workouts-count').props.children).toBe(2));
+
     await act(async () => {
       fireEvent.press(getByTestId('delete-btn'));
-      await new Promise(r => setTimeout(r, 10));
     });
 
-    expect(storage.deleteWorkout).toHaveBeenCalledWith('1');
+    await waitFor(() => expect(storage.deleteWorkout).toHaveBeenCalledWith('1'));
   });
 
   it('duplicateWorkout duplica treino', async () => {
@@ -173,12 +185,14 @@ describe('WorkoutContext', () => {
       </WorkoutProvider>
     );
 
+    // Wait for workouts to load
+    await waitFor(() => expect(getByTestId('workouts-count').props.children).toBe(2));
+
     await act(async () => {
       fireEvent.press(getByTestId('duplicate-btn'));
-      await new Promise(r => setTimeout(r, 10));
     });
 
-    expect(storage.duplicateWorkout).toHaveBeenCalledWith('1');
+    await waitFor(() => expect(storage.duplicateWorkout).toHaveBeenCalledWith('1'));
   });
 
   it('getWorkout retorna treino correto', async () => {
@@ -188,11 +202,10 @@ describe('WorkoutContext', () => {
       </WorkoutProvider>
     );
 
-    await act(async () => {
-      await new Promise(r => setTimeout(r, 10));
-    });
+    // Wait for workouts to load
+    await waitFor(() => expect(getByTestId('workouts-count').props.children).toBe(2));
 
-    expect(getByTestId('get-workout').props.children).toBe('Workout 1');
+    await waitFor(() => expect(getByTestId('get-workout').props.children).toBe('Workout 1'));
   });
 
   it('inicializa treino padrão se storage vazio', async () => {
@@ -204,10 +217,6 @@ describe('WorkoutContext', () => {
       </WorkoutProvider>
     );
 
-    await act(async () => {
-      await new Promise(r => setTimeout(r, 10));
-    });
-
-    expect(storage.initializeDefaultWorkout).toHaveBeenCalled();
+    await waitFor(() => expect(storage.initializeDefaultWorkout).toHaveBeenCalled());
   });
 });

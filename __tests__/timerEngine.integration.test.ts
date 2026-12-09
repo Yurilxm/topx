@@ -8,6 +8,14 @@ import { computeTimerState } from '../src/utils/computeTimerState';
 import { generateTimeline } from '../src/types/timeline';
 import { Workout } from '../src/types/workout';
 
+// Mock requestAnimationFrame para evitar timers pendentes
+global.requestAnimationFrame = (callback: FrameRequestCallback) => {
+  return setTimeout(callback, 16) as unknown as number;
+};
+global.cancelAnimationFrame = (id: number) => {
+  clearTimeout(id);
+};
+
 const TEST_WORKOUT: Workout = {
   id: 'test-workout',
   name: 'Teste',
