@@ -27,3 +27,7 @@ coverage/
 *.pem
 .env
 .env.local
+
+# Native folders (managed by Prebuild / EAS Build)
+android/
+ios/
