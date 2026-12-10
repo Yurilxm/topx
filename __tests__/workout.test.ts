@@ -2,8 +2,7 @@
  * Testes para validação de treino e context.
  */
 
-import { validateWorkout, DEFAULT_WORKOUT } from '../src/types/workout';
-import { Workout } from '../src/types/workout';
+import { validateWorkout, DEFAULT_WORKOUT, Workout } from '../src/types/workout';
 
 describe('validateWorkout', () => {
   const validWorkout: Workout = {

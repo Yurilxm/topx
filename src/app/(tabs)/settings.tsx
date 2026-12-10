@@ -209,6 +209,8 @@ function SettingRow({
   destructive = false,
   onPress,
 }: SettingRowProps) {
+  const accessibilityLabel = `${title}. ${subtitle}. ${value ? 'Ativado' : 'Desativado'}`;
+
   return (
     <TouchableOpacity
       style={[
@@ -219,8 +221,10 @@ function SettingRow({
       activeOpacity={0.7}
       accessibilityRole={showSwitch ? 'switch' : 'button'}
       accessibilityState={showSwitch ? { checked: value } : undefined}
+      accessibilityLabel={showSwitch ? accessibilityLabel : undefined}
+      accessibilityHint={showSwitch ? 'Toque duas vezes para alternar' : undefined}
     >
-      <View style={[styles.iconWrapper, { backgroundColor: `${iconColor}20` }]}>
+      <View style={[styles.iconWrapper, { backgroundColor: `${iconColor}20` }]} importantForAccessibility="no">
         <Ionicons name={icon as any} size={24} color={iconColor} />
       </View>
       <View style={styles.textContent}>
@@ -233,13 +237,15 @@ function SettingRow({
           onValueChange={onChange}
           trackColor={{ false: Colors.border, true: Colors.accent }}
           thumbColor={value ? Colors.accent : Colors.textMuted}
+          accessibilityLabel={title}
+          accessibilityHint={`Atualmente ${value ? 'ativado' : 'desativado'}. Toque duas vezes para alterar.`}
         />
       )}
       {!showSwitch && !destructive && (
-        <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} />
+        <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} importantForAccessibility="no" />
       )}
       {destructive && !showSwitch && (
-        <Ionicons name="trash" size={20} color={Colors.error} />
+        <Ionicons name="trash" size={20} color={Colors.error} importantForAccessibility="no" />
       )}
     </TouchableOpacity>
   );

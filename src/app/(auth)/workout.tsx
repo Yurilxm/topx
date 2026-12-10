@@ -22,9 +22,6 @@ import { Button } from '../../components/Button';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight, PhaseConfig } from '../../constants/theme';
 import { formatTime, formatDuration } from '../../utils/format';
-import { TimerState, WorkoutPhase } from '../../types/timeline';
-
-const PHASE_ORDER: WorkoutPhase[] = ['preparing', 'working', 'resting'];
 
 export default function ActiveWorkoutScreen() {
   const { workoutId } = useLocalSearchParams<{ workoutId?: string }>();
@@ -35,12 +32,37 @@ export default function ActiveWorkoutScreen() {
     return getWorkout(workoutId);
   }, [workoutId, getWorkout]);
 
+  const isManualReps = workout?.exerciseType === 'manual-reps';
+
+  // Redirecionar para workout-manual se for exercício de contador manual
+  useEffect(() => {
+    if (isManualReps) {
+      router.replace({
+        pathname: '/(auth)/workout-manual',
+        params: { workoutId: workoutId || '' },
+      });
+    }
+  }, [isManualReps, workoutId, router]);
+
   const handleComplete = useCallback(() => {
     router.push({
       pathname: '/(auth)/summary',
       params: { workoutId: workoutId || '' },
     });
-  }, [router, workoutId]);
+  }, [workoutId]);
+
+  // Para manual-reps, passamos um workout dummy para o useTimer (não será usado)
+  const timerWorkout = useMemo(() => workout || {
+    id: '',
+    name: '',
+    sets: 1,
+    repsPerSet: 1,
+    top: 1,
+    restSeconds: 10,
+    prepSeconds: 10,
+    createdAt: 0,
+    updatedAt: 0,
+  }, [workout]);
 
   const {
     state,
@@ -50,19 +72,8 @@ export default function ActiveWorkoutScreen() {
     resume,
     skipRest,
     stop,
-    reset,
   } = useTimer({
-    workout: workout || {
-      id: '',
-      name: '',
-      sets: 1,
-      repsPerSet: 1,
-      top: 1,
-      restSeconds: 10,
-      prepSeconds: 10,
-      createdAt: 0,
-      updatedAt: 0,
-    },
+    workout: timerWorkout,
     onComplete: handleComplete,
   });
 
@@ -73,8 +84,9 @@ export default function ActiveWorkoutScreen() {
     if (!workout) {
       router.back();
     }
-  }, [workout, router]);
+  }, [workout]);
 
+  // Handlers - DEVEM vir antes do early return para satisfazer regras de hooks
   const handleStart = useCallback(() => {
     if (state.phase === 'preparing' && state.isPaused) {
       start();
@@ -119,9 +131,10 @@ export default function ActiveWorkoutScreen() {
         `${PhaseConfig[state.phase].label}, série ${state.currentSet} de ${state.totalSets}`
       );
     }
-  }, [state.phase, state.currentSet, state.isPaused]);
+  }, [state.phase, state.currentSet, state.isPaused, state.totalSets]);
 
-  if (!workout) {
+  // Não renderizar se for manual-reps (já redirecionou) ou não houver treino
+  if (!workout || isManualReps) {
     return null;
   }
 
@@ -145,12 +158,14 @@ export default function ActiveWorkoutScreen() {
           onPress={handleStop}
           activeOpacity={0.7}
           accessibilityLabel="Parar treino"
+          accessibilityHint="Toque duas vezes para confirmar parada do treino"
+          accessibilityRole="button"
         >
-          <Ionicons name="close" size={28} color={Colors.textPrimary} />
+          <Ionicons name="close" size={28} color={Colors.textPrimary} importantForAccessibility="no" />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Text style={styles.workoutName}>{workout.name}</Text>
-          <Text style={styles.setIndicator}>
+          <Text style={styles.setIndicator} accessibilityLiveRegion="polite">
             Série {state.currentSet} de {state.totalSets}
           </Text>
         </View>
@@ -158,8 +173,8 @@ export default function ActiveWorkoutScreen() {
       </View>
 
       {/* Progresso geral */}
-      <View style={styles.progressContainer}>
-        <View style={styles.progressBarBg}>
+      <View style={styles.progressContainer} accessibilityLabel={`Progresso geral: ${Math.round(overallProgress * 100)}%`} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(overallProgress * 100) }}>
+        <View style={styles.progressBarBg} importantForAccessibility="no">
           <View
             style={[
               styles.progressBarFill,
@@ -189,6 +204,8 @@ export default function ActiveWorkoutScreen() {
             isPreparing && styles.timerTextPrep,
           ]}
           accessibilityLabel={`Tempo restante: ${formatTime(state.timeRemainingInPhase)}`}
+          accessibilityLiveRegion="polite"
+          accessibilityRole="timer"
         >
           {formatTime(state.timeRemainingInPhase)}
         </Text>
@@ -216,6 +233,8 @@ export default function ActiveWorkoutScreen() {
             variant="large"
             onPress={handleStart}
             style={styles.mainButton}
+            accessibilityLabel={isPreparing ? 'Iniciar treino' : 'Continuar treino'}
+            accessibilityHint={isPreparing ? 'Toque duas vezes para começar a preparação' : 'Toque duas vezes para retomar o treino'}
           />
         )}
 
@@ -226,6 +245,8 @@ export default function ActiveWorkoutScreen() {
               variant="secondary"
               onPress={handlePause}
               style={styles.pauseButton}
+              accessibilityLabel="Pausar treino"
+              accessibilityHint="Toque duas vezes para pausar o cronômetro"
             />
             {showSkipRest && (
               <Button
@@ -233,14 +254,16 @@ export default function ActiveWorkoutScreen() {
                 variant="ghost"
                 onPress={handleSkipRest}
                 style={styles.skipButton}
+                accessibilityLabel="Pular descanso"
+                accessibilityHint="Toque duas vezes para pular o período de descanso e iniciar a próxima série"
               />
             )}
           </View>
         )}
 
         {isCompleted && (
-          <View style={styles.completedControls}>
-            <Ionicons name="checkmark-circle" size={64} color={Colors.success} />
+          <View style={styles.completedControls} accessibilityLiveRegion="polite">
+            <Ionicons name="checkmark-circle" size={64} color={Colors.success} importantForAccessibility="no" />
             <Text style={styles.completedText}>Treino concluído!</Text>
             <Text style={styles.completedSubtext}>
               {formatDuration(workout.sets * (workout.repsPerSet * workout.top + workout.restSeconds + workout.prepSeconds) * 1000)}
@@ -253,13 +276,15 @@ export default function ActiveWorkoutScreen() {
                 params: { workoutId: workoutId || '' },
               })}
               style={styles.mainButton}
+              accessibilityLabel="Ver resumo do treino"
+              accessibilityHint="Toque duas vezes para ver as estatísticas detalhadas"
             />
           </View>
         )}
       </View>
 
       {/* Indicador de séries (dots) */}
-      <View style={styles.setsIndicator} importantForAccessibility="no-hide-descendants">
+      <View style={styles.setsIndicator} importantForAccessibility="no-hide-descendants" accessibilityLabel={`Série ${state.currentSet} de ${workout.sets}`}>
         {Array.from({ length: workout.sets }, (_, i) => (
           <View
             key={i}
@@ -269,6 +294,9 @@ export default function ActiveWorkoutScreen() {
               i + 1 === state.currentSet && styles.setDotCurrent,
               i + 1 > state.currentSet && styles.setDotPending,
             ]}
+            accessibilityLabel={i + 1 < state.currentSet ? `Série ${i + 1} concluída` : i + 1 === state.currentSet ? `Série ${i + 1} atual` : `Série ${i + 1} pendente`}
+            accessibilityRole="image"
+            importantForAccessibility="yes"
           />
         ))}
       </View>

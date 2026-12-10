@@ -4,10 +4,13 @@
  * Ou use: npx expo install expo-asset sharp
  */
 
-const fs = require('fs');
-const path = require('path');
-const { createCanvas } = require('canvas');
-const { DOMParser } = require('xmldom');
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createCanvas } from 'canvas';
+import { DOMParser } from 'xmldom';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // SVG source
 const svgPath = path.join(__dirname, '..', 'assets', 'icon.svg');
@@ -18,7 +21,7 @@ const parser = new DOMParser();
 const doc = parser.parseFromString(svgContent, 'image/svg+xml');
 const svgElement = doc.documentElement;
 const viewBox = svgElement.getAttribute('viewBox') || '0 0 1024 1024';
-const [, , width, height] = viewBox.split(' ').map(Number);
+viewBox.split(' ').map(Number); // Validate viewBox format
 
 const sizes = {
   icon: 1024,
@@ -37,10 +40,6 @@ const sizes = {
 
 async function generateAssets() {
   const outputDir = path.join(__dirname, '..', 'assets');
-
-  // Create canvas
-  const canvas = createCanvas(1024, 1024);
-  const ctx = canvas.getContext('2d');
 
   // We'll use a simple approach: render the SVG via canvas
   // For production, use sharp or expo-asset CLI

@@ -53,9 +53,12 @@ export default function HistoryScreen() {
         params: { workoutId: item.workoutId },
       })}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={item.name}
+      accessibilityHint={`Treino concluído em ${formatDate(item.date)}. ${item.sets} séries, ${item.reps} repetições, duração ${formatDuration(item.duration)}. Toque para repetir.`}
     >
       <View style={styles.itemLeft}>
-        <View style={styles.itemIcon}>
+        <View style={styles.itemIcon} importantForAccessibility="no">
           <Ionicons name="checkmark-circle" size={24} color={Colors.success} />
         </View>
         <View style={styles.itemInfo}>

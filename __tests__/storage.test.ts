@@ -3,6 +3,8 @@
  */
 
 import { Workout } from '../src/types/workout';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as storageModule from '../src/utils/storage';
 
 // Enable manual mock for AsyncStorage - must be at top level (hoisted)
 jest.mock('@react-native-async-storage/async-storage', () => {
@@ -48,11 +50,10 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   };
 });
 
-// Import the mock to access internal storage
-const AsyncStorage = require('@react-native-async-storage/async-storage');
-
-// Import the storage module (mock is hoisted and applied before this)
-import * as storageModule from '../src/utils/storage';
+// Type assertion for accessing internal mock storage
+const mockAsyncStorage = AsyncStorage as typeof AsyncStorage & {
+  __INTERNAL_MOCK_STORAGE__: Record<string, string>;
+};
 
 describe('Storage', () => {
   let DEFAULT_WORKOUT: Workout;
@@ -63,7 +64,7 @@ describe('Storage', () => {
     STORAGE_KEY = storageModule.STORAGE_KEY;
 
     // Clear mock storage
-    Object.keys(AsyncStorage.__INTERNAL_MOCK_STORAGE__).forEach(k => delete AsyncStorage.__INTERNAL_MOCK_STORAGE__[k]);
+    Object.keys(mockAsyncStorage.__INTERNAL_MOCK_STORAGE__).forEach(k => delete mockAsyncStorage.__INTERNAL_MOCK_STORAGE__[k]);
     jest.clearAllMocks();
   });
 
@@ -78,7 +79,7 @@ describe('Storage', () => {
         { ...DEFAULT_WORKOUT, id: '1', name: 'Test 1' },
         { ...DEFAULT_WORKOUT, id: '2', name: 'Test 2' },
       ];
-      AsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY] = JSON.stringify(testWorkouts);
+      mockAsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY] = JSON.stringify(testWorkouts);
 
       const workouts = await storageModule.loadWorkouts();
       expect(workouts).toHaveLength(2);
@@ -86,7 +87,7 @@ describe('Storage', () => {
     });
 
     it('retorna array vazio se JSON inválido', async () => {
-      AsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY] = 'invalid json';
+      mockAsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY] = 'invalid json';
 
       const workouts = await storageModule.loadWorkouts();
       expect(workouts).toEqual([]);
@@ -100,15 +101,15 @@ describe('Storage', () => {
       ];
 
       await storageModule.saveWorkouts(testWorkouts);
-      expect(AsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY]).toBe(JSON.stringify(testWorkouts));
+      expect(mockAsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY]).toBe(JSON.stringify(testWorkouts));
     });
 
     it('sobrescreve dados existentes', async () => {
-      AsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY] = JSON.stringify([{ ...DEFAULT_WORKOUT, id: 'old' }]);
+      mockAsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY] = JSON.stringify([{ ...DEFAULT_WORKOUT, id: 'old' }]);
 
       await storageModule.saveWorkouts([{ ...DEFAULT_WORKOUT, id: 'new', name: 'New' }]);
-      expect(AsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY]).toContain('New');
-      expect(AsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY]).not.toContain('old');
+      expect(mockAsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY]).toContain('New');
+      expect(mockAsyncStorage.__INTERNAL_MOCK_STORAGE__[STORAGE_KEY]).not.toContain('old');
     });
   });
 
@@ -128,7 +129,7 @@ describe('Storage', () => {
 
     it('gera timestamps createdAt e updatedAt', async () => {
       const before = Date.now();
-      const id = await storageModule.addWorkout({ ...DEFAULT_WORKOUT, name: 'Test' });
+      await storageModule.addWorkout({ ...DEFAULT_WORKOUT, name: 'Test' });
       const after = Date.now();
 
       const workouts = await storageModule.loadWorkouts();
@@ -237,6 +238,7 @@ describe('Storage', () => {
       const id = await storageModule.initializeDefaultWorkout();
 
       expect(id).toBeDefined();
+      void id;
 
       const workouts = await storageModule.loadWorkouts();
       expect(workouts).toHaveLength(1);
@@ -247,7 +249,7 @@ describe('Storage', () => {
     it('não sobrescreve se já existem workouts', async () => {
       await storageModule.addWorkout({ ...DEFAULT_WORKOUT, name: 'Existing' });
 
-      const id = await storageModule.initializeDefaultWorkout();
+      await storageModule.initializeDefaultWorkout();
 
       // Deve retornar ID do workout existente
       const workouts = await storageModule.loadWorkouts();

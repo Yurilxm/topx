@@ -5,7 +5,6 @@
 import { TimerEngine } from '../src/utils/timerEngine';
 import { generateTimeline } from '../src/types/timeline';
 import { Workout } from '../src/types/workout';
-import { act } from 'react';
 
 // Mock requestAnimationFrame
 const mockRafCallbacks: Map<number, FrameRequestCallback> = new Map();

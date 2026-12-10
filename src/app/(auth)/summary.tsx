@@ -2,13 +2,12 @@
  * Tela de resumo pós-treino.
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
-  Platform,
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,7 +18,7 @@ import { useHistory } from '../../hooks/useHistory';
 import { Workout } from '../../types/workout';
 import { Button } from '../../components/Button';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
-import { formatTime, formatDuration, formatNumber } from '../../utils/format';
+import { formatDuration, formatNumber } from '../../utils/format';
 
 interface SessionData {
   workout: Workout;
@@ -38,16 +37,19 @@ export default function SummaryScreen() {
     return getWorkout(workoutId);
   }, [workoutId, getWorkout]);
 
+  // Store completion timestamp in state to avoid impure Date.now() in render
+  const [completedAt] = useState<number>(() => Date.now());
+
   // Dados da sessão
   const session = useMemo((): SessionData | null => {
     if (!workout) return null;
     return {
       workout,
-      completedAt: Date.now(),
+      completedAt,
       duration: workout.sets * (workout.repsPerSet * workout.top + workout.restSeconds + workout.prepSeconds) * 1000,
       totalReps: workout.sets * workout.repsPerSet,
     };
-  }, [workout]);
+  }, [workout, completedAt]);
 
   // Salvar no histórico ao montar
   useEffect(() => {
@@ -78,7 +80,7 @@ export default function SummaryScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} accessibilityLabel="Resumo do treino concluído">
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
@@ -86,63 +88,69 @@ export default function SummaryScreen() {
             onPress={() => router.replace('/(tabs)')}
             activeOpacity={0.7}
             accessibilityLabel="Fechar"
+            accessibilityHint="Toque duas vezes para voltar à lista de treinos"
+            accessibilityRole="button"
           >
-            <Ionicons name="close" size={28} color={Colors.textPrimary} />
+            <Ionicons name="close" size={28} color={Colors.textPrimary} importantForAccessibility="no" />
           </TouchableOpacity>
         </View>
 
         {/* Completion badge */}
-        <View style={styles.badge}>
-          <Ionicons name="checkmark-circle" size={64} color={Colors.success} />
+        <View style={styles.badge} accessibilityLiveRegion="polite">
+          <Ionicons name="checkmark-circle" size={64} color={Colors.success} importantForAccessibility="no" />
           <Text style={styles.badgeTitle}>Treino concluído!</Text>
           <Text style={styles.badgeSubtitle}>{session.workout.name}</Text>
         </View>
 
         {/* Stats grid */}
-        <View style={styles.statsGrid}>
+        <View style={styles.statsGrid} accessibilityLabel="Estatísticas do treino">
           <StatCard
             label="Tempo total"
             value={formatDuration(session.duration)}
             icon="time"
             color="#45B7D1"
+            accessibilityLabel={`Tempo total: ${formatDuration(session.duration)}`}
           />
           <StatCard
             label="Séries completadas"
             value={`${session.workout.sets} / ${session.workout.sets}`}
             icon="list"
             color="#4ECDC4"
+            accessibilityLabel={`Séries completadas: ${session.workout.sets} de ${session.workout.sets}`}
           />
           <StatCard
             label="Total de reps"
             value={formatNumber(session.totalReps)}
             icon="flash"
             color="#FF6B6B"
+            accessibilityLabel={`Total de repetições: ${formatNumber(session.totalReps)}`}
           />
           <StatCard
             label="Top usado"
             value={`Top ${session.workout.top}`}
             icon="trophy"
             color="#FFD700"
+            accessibilityLabel={`Top usado: Top ${session.workout.top}`}
           />
         </View>
 
         {/* Detalhes do treino */}
-        <View style={styles.detailsCard}>
+        <View style={styles.detailsCard} accessibilityLabel="Detalhes da configuração do treino">
           <Text style={styles.detailsTitle}>Detalhes do treino</Text>
           <View style={styles.detailRow}>
-            <View style={styles.detailItem}>
+            <View style={styles.detailItem} accessibilityLabel={`Séries: ${session.workout.sets}`}>
               <Text style={styles.detailLabel}>Séries</Text>
               <Text style={styles.detailValue}>{session.workout.sets}</Text>
             </View>
-            <View style={styles.detailItem}>
+            <View style={styles.detailItem} accessibilityLabel={`Repetições por série: ${session.workout.repsPerSet}`}>
               <Text style={styles.detailLabel}>Reps/série</Text>
               <Text style={styles.detailValue}>{session.workout.repsPerSet}</Text>
             </View>
-            <View style={styles.detailItem}>
+            <View style={styles.detailItem} accessibilityLabel={`Descanso: ${session.workout.restSeconds} segundos`}>
               <Text style={styles.detailLabel}>Descanso</Text>
               <Text style={styles.detailValue}>{session.workout.restSeconds}s</Text>
             </View>
-            <View style={styles.detailItem}>
+            <View style={styles.detailItem} accessibilityLabel={`Preparação: ${session.workout.prepSeconds} segundos`}>
               <Text style={styles.detailLabel}>Preparação</Text>
               <Text style={styles.detailValue}>{session.workout.prepSeconds}s</Text>
             </View>
@@ -150,13 +158,13 @@ export default function SummaryScreen() {
         </View>
 
         {/* Data/hora */}
-        <View style={styles.metaCard}>
+        <View style={styles.metaCard} accessibilityLabel={`Concluído em ${dateStr} às ${timeStr}`}>
           <View style={styles.metaRow}>
-            <Ionicons name="calendar-outline" size={20} color={Colors.textMuted} />
+            <Ionicons name="calendar-outline" size={20} color={Colors.textMuted} importantForAccessibility="no" />
             <Text style={styles.metaText}>{dateStr}</Text>
           </View>
           <View style={styles.metaRow}>
-            <Ionicons name="time-outline" size={20} color={Colors.textMuted} />
+            <Ionicons name="time-outline" size={20} color={Colors.textMuted} importantForAccessibility="no" />
             <Text style={styles.metaText}>{timeStr}</Text>
           </View>
         </View>
@@ -168,6 +176,8 @@ export default function SummaryScreen() {
             variant="large"
             onPress={() => router.replace('/(tabs)')}
             style={styles.mainAction}
+            accessibilityLabel="Criar novo treino"
+            accessibilityHint="Toque duas vezes para criar um novo treino"
           />
           <Button
             title="Repetir este"
@@ -177,6 +187,8 @@ export default function SummaryScreen() {
               params: { workoutId: workoutId || '' },
             })}
             style={styles.secondaryAction}
+            accessibilityLabel="Repetir este treino"
+            accessibilityHint="Toque duas vezes para iniciar o mesmo treino novamente"
           />
         </View>
       </ScrollView>
@@ -189,12 +201,13 @@ interface StatCardProps {
   value: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
   color: string;
+  accessibilityLabel?: string;
 }
 
-function StatCard({ label, value, icon, color }: StatCardProps) {
+function StatCard({ label, value, icon, color, accessibilityLabel }: StatCardProps) {
   return (
-    <View style={styles.statCard}>
-      <View style={[styles.statIconBg, { backgroundColor: `${color}20` }]}>
+    <View style={styles.statCard} accessibilityLabel={accessibilityLabel} accessibilityRole="image">
+      <View style={[styles.statIconBg, { backgroundColor: `${color}20` }]} importantForAccessibility="no">
         <Ionicons name={icon} size={28} color={color} />
       </View>
       <Text style={styles.statValue}>{value}</Text>

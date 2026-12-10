@@ -4,16 +4,19 @@
  * descanso entre séries e tempo de preparação.
  */
 
+export type ExerciseType = 'pushup' | 'manual-reps';
+
 export interface Workout {
   id: string;
   name: string;
-  sets: number;           // Número de séries
-  repsPerSet: number;     // Repetições por série
-  top: number;            // Segundos por repetição (ex: 2 = Top 2)
-  restSeconds: number;    // Descanso entre séries
-  prepSeconds: number;    // Contagem de preparação (padrão 5)
-  createdAt: number;      // Timestamp de criação
-  updatedAt: number;      // Timestamp de atualização
+  exerciseType: ExerciseType; // Tipo de exercício
+  sets: number;               // Número de séries
+  repsPerSet: number;         // Repetições por série (para manual-reps = target reps)
+  top: number;                // Segundos por repetição (ex: 2 = Top 2) - apenas pushup
+  restSeconds: number;        // Descanso entre séries
+  prepSeconds: number;        // Contagem de preparação (padrão 5)
+  createdAt: number;          // Timestamp de criação
+  updatedAt: number;          // Timestamp de atualização
 }
 
 export const DEFAULT_PREP_SECONDS = 5;
@@ -21,6 +24,7 @@ export const DEFAULT_PREP_SECONDS = 5;
 export const DEFAULT_WORKOUT: Workout = {
   id: 'default',
   name: '20x10 no Top 2',
+  exerciseType: 'pushup',
   sets: 20,
   repsPerSet: 10,
   top: 2,
@@ -53,8 +57,12 @@ function validateWorkoutFields(input: Partial<Workout>): Partial<Record<keyof Wo
     errors.repsPerSet = 'Repetições por série deve ser entre 1 e 100';
   }
 
-  if (typeof input.top !== 'number' || input.top < 1 || input.top > 10) {
-    errors.top = 'Top deve ser entre 1 e 10 segundos';
+  // Top é obrigatório apenas para pushup
+  const isPushup = input.exerciseType === 'pushup' || !input.exerciseType;
+  if (isPushup) {
+    if (typeof input.top !== 'number' || input.top < 1 || input.top > 10) {
+      errors.top = 'Top deve ser entre 1 e 10 segundos';
+    }
   }
 
   if (typeof input.restSeconds !== 'number' || input.restSeconds < 0 || input.restSeconds > 300) {
@@ -86,14 +94,15 @@ export function validateWorkout(input: Partial<Workout>): Partial<Record<keyof W
 /**
  * Cria um treino padrão para primeira execução.
  */
-export function createDefaultWorkout(): Workout {
+export function createDefaultWorkout(exerciseType: ExerciseType = 'pushup'): Workout {
   const now = Date.now();
   return {
     id: generateWorkoutId(),
-    name: '20x10 no Top 2',
-    sets: 20,
-    repsPerSet: 10,
-    top: 2,
+    name: exerciseType === 'pushup' ? '20x10 no Top 2' : 'Abdominal 10x3',
+    exerciseType,
+    sets: exerciseType === 'pushup' ? 20 : 10,
+    repsPerSet: exerciseType === 'pushup' ? 10 : 10,
+    top: exerciseType === 'pushup' ? 2 : 1,
     restSeconds: 30,
     prepSeconds: 10,
     createdAt: now,

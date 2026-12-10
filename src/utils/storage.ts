@@ -3,7 +3,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Workout, WORKOUT_STORAGE_KEY, validateWorkoutInput, createDefaultWorkout, DEFAULT_WORKOUT, generateWorkoutId } from '../types/workout';
+import { Workout, ExerciseType, WORKOUT_STORAGE_KEY, validateWorkoutInput, createDefaultWorkout, DEFAULT_WORKOUT, generateWorkoutId } from '../types/workout';
 
 export const STORAGE_KEY = WORKOUT_STORAGE_KEY;
 export { DEFAULT_WORKOUT };
@@ -26,6 +26,8 @@ export async function loadWorkouts(): Promise<Workout[]> {
         w !== null &&
         typeof w.id === 'string' &&
         typeof w.name === 'string' &&
+        typeof w.exerciseType === 'string' &&
+        (w.exerciseType === 'pushup' || w.exerciseType === 'manual-reps') &&
         typeof w.sets === 'number' &&
         typeof w.repsPerSet === 'number' &&
         typeof w.top === 'number' &&
@@ -118,10 +120,10 @@ export async function duplicateWorkout(id: string): Promise<string | null> {
  * Inicializa com treino padrão se vazio.
  * Retorna o ID do treino criado ou o primeiro existente.
  */
-export async function initializeDefaultWorkout(): Promise<string> {
+export async function initializeDefaultWorkout(exerciseType: ExerciseType = 'pushup'): Promise<string> {
   const workouts = await loadWorkouts();
   if (workouts.length === 0) {
-    const defaultWorkout = createDefaultWorkout();
+    const defaultWorkout = createDefaultWorkout(exerciseType);
     await saveWorkouts([defaultWorkout]);
     return defaultWorkout.id;
   }
@@ -154,8 +156,10 @@ export function createWorkoutFromForm(data: {
   top: number;
   restSeconds: number;
   prepSeconds: number;
+  exerciseType?: ExerciseType;
 }): { workout: Workout | null; errors: string[] } {
-  const errors = validateWorkoutInput(data);
+  const exerciseType = data.exerciseType || 'pushup';
+  const errors = validateWorkoutInput({ ...data, exerciseType });
   if (errors.length > 0) {
     return { workout: null, errors };
   }
@@ -164,6 +168,7 @@ export function createWorkoutFromForm(data: {
   const workout: Workout = {
     id: generateWorkoutId(),
     name: data.name.trim(),
+    exerciseType,
     sets: data.sets,
     repsPerSet: data.repsPerSet,
     top: data.top,

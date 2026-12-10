@@ -1,0 +1,39 @@
+{
+  "testRunner": "jest",
+  "specs": "e2e/**/*.test.ts",
+  "devices": {
+    "android-emulator": {
+      "type": "android.emulator",
+      "avdName": "pixel_8_api_34"
+    },
+    "ios-simulator": {
+      "type": "ios.simulator",
+      "device": "iPhone 15"
+    }
+  },
+  "apps": {
+    "android.debug": {
+      "type": "android.apk",
+      "binaryPath": "android/app/build/outputs/apk/debug/app-debug.apk"
+    },
+    "ios.debug": {
+      "type": "ios.app",
+      "binaryPath": "ios/build/Build/Products/Debug-iphonesimulator/TopX.app"
+    },
+    "android.release": {
+      "type": "android.apk",
+      "binaryPath": "android/app/build/outputs/apk/release/app-release.apk"
+    },
+    "ios.release": {
+      "type": "ios.app",
+      "binaryPath": "ios/build/Build/Products/Release-iphonesimulator/TopX.app"
+    }
+  },
+  "behavior": {
+    "cleanup": true,
+    "init": {
+      "exposeGlobals": true,
+      "launchApp": true
+    }
+  }
+}

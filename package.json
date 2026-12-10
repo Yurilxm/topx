@@ -34,12 +34,15 @@
   "devDependencies": {
     "@react-native/jest-preset": "^0.88.0",
     "@testing-library/react-native": "^14.1.0",
+    "@types/detox": "^17.14.3",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
     "babel-preset-expo": "^58.0.19",
+    "detox": "^20.51.4",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "jest": "~30.5.2",
+    "jest-circus": "^30.5.2",
     "jest-expo": "~58.0.12",
     "typescript": "~6.0.3"
   },

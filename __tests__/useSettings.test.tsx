@@ -3,7 +3,8 @@
  */
 
 import React from 'react';
-import { render, act, waitFor } from '@testing-library/react-native';
+import { render, waitFor } from '@testing-library/react-native';
+import { Text } from 'react-native';
 import { useSettings } from '../src/hooks/useSettings';
 
 // Mock do SecureStore (virtual: true para módulos nativos inexistentes)
@@ -27,8 +28,6 @@ function SettingsTestComponent() {
     </React.Fragment>
   );
 }
-
-const { Text } = require('react-native');
 
 describe('useSettings', () => {
   beforeEach(() => {

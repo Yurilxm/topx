@@ -2,7 +2,7 @@
  * Testes para timeline.ts - geração de timeline e computeTimerState.
  */
 
-import { generateTimeline, computeTimerState, TimelineEvent } from '../src/types/timeline';
+import { generateTimeline, computeTimerState } from '../src/types/timeline';
 import { Workout } from '../src/types/workout';
 
 describe('generateTimeline', () => {

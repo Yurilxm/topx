@@ -171,6 +171,7 @@ export default function WorkoutListScreen() {
         onPress={handleCreateNew}
         activeOpacity={0.8}
         accessibilityLabel="Criar novo treino"
+        testID="create-workout-fab"
       >
         <Ionicons name="add" size={28} color="#FFFFFF" />
       </TouchableOpacity>
@@ -183,6 +184,7 @@ export default function WorkoutListScreen() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[Colors.accent]} />
         }
+        testID="workout-list"
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Ionicons name="add-circle-outline" size={64} color={Colors.textMuted} />
