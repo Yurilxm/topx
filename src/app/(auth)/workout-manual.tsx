@@ -3,7 +3,7 @@
  * Fluxo: Preparação → Série (contador manual) → Descanso (timer automático) → Próxima série → Fim
  */
 
-import React, { useEffect, useCallback, useState, useMemo } from 'react';
+import React, { useEffect, useCallback, useState, useMemo, useRef } from 'react';
 import {
   View,
   Text,
