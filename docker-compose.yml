@@ -1,0 +1,56 @@
+services:
+  topx-dev:
+    build:
+      context: .
+      target: deps
+    container_name: topx-dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:19000:19000"
+      - "127.0.0.1:19001:19001"
+      - "127.0.0.1:19002:19002"
+    volumes:
+      - ./src:/app/src:ro
+      - ./app.json:/app/app.json:ro
+      - ./babel.config.js:/app/babel.config.js:ro
+      - ./tsconfig.json:/app/tsconfig.json:ro
+      - ./assets:/app/assets:ro
+      - ./scripts:/app/scripts:ro
+      - ./.expo:/app/.expo
+    environment:
+      - EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
+      - REACT_NATIVE_PACKAGER_HOSTNAME=0.0.0.0
+    command: npx expo start --tunnel
+
+  topx-android:
+    build:
+      context: .
+      target: android-builder
+    container_name: topx-android
+    profiles:
+      - android
+    volumes:
+      - ./android:/app/android
+      - ./src:/app/src:ro
+      - ./app.json:/app/app.json:ro
+      - ./assets:/app/assets:ro
+      - ~/.gradle:/root/.gradle
+    environment:
+      - GRADLE_OPTS=-Xmx4g
+    command: ./gradlew assembleDebug -p android
+
+  topx-web:
+    build:
+      context: .
+      target: runtime
+    container_name: topx-web
+    profiles:
+      - web
+    ports:
+      - "127.0.0.1:8082:8081"
+    command: npx expo start --web --port 8081
+
+volumes:
+  topx-gradle-cache:
+  topx-expo-cache:
