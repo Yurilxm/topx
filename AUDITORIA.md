@@ -123,6 +123,8 @@ Novos (54):
 
 Os defeitos B4 e B5 e a série encerrada pelo tempo foram reintroduzidos de propósito, um a um, e os testes falharam como esperado.
 
+Conferido também no emulador (Android 17), com o APK release: ícone, splash, troca de modo no editor, um treino completo de séries livres até o histórico e a primeira série da flexão. No moto g17 ainda não foi testado.
+
 Lacunas:
 - **T1 🟡** O Detox não roda: falta a configuração nativa, e parte dos `testID` usados não existe.
 - **T2 🟡** Som e vibração são simulados nos testes; só dá para conferir no aparelho.
