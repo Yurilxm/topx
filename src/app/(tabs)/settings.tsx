@@ -4,6 +4,7 @@
 
 import React, { useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   ScrollView,
@@ -16,7 +17,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useWorkouts, useResetWorkouts } from '../../context/WorkoutContext';
 import { useSettings } from '../../hooks/useSettings';
-import { Button } from '../../components/Button';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
 
@@ -37,8 +37,9 @@ export default function SettingsScreen() {
       setShowResetConfirm(false);
       setShowResetSuccess(true);
     } catch (error) {
-      console.error('Erro ao resetar:', error);
+      console.warn('Erro ao resetar:', error);
       setShowResetConfirm(false);
+      Alert.alert('Erro', 'Não foi possível resetar os dados');
     }
   };
 
@@ -152,7 +153,7 @@ export default function SettingsScreen() {
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>
-            TopX — Interval timer para flexões
+            TopX — Flexões no Top e séries livres
           </Text>
           <Text style={styles.footerVersion}>
             Feito com Expo + React Native

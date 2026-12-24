@@ -17,7 +17,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useTimer } from '../../hooks/useTimer';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
 import { useGetWorkout } from '../../context/WorkoutContext';
-import { Workout } from '../../types/workout';
+import { calculateTotalDuration, Workout } from '../../types/workout';
 import { Button } from '../../components/Button';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight, PhaseConfig } from '../../constants/theme';
@@ -52,9 +52,10 @@ export default function ActiveWorkoutScreen() {
   }, [workoutId]);
 
   // Para manual-reps, passamos um workout dummy para o useTimer (não será usado)
-  const timerWorkout = useMemo(() => workout || {
+  const timerWorkout = useMemo<Workout>(() => workout && !isManualReps ? workout : {
     id: '',
     name: '',
+    exerciseType: 'pushup',
     sets: 1,
     repsPerSet: 1,
     top: 1,
@@ -62,7 +63,7 @@ export default function ActiveWorkoutScreen() {
     prepSeconds: 10,
     createdAt: 0,
     updatedAt: 0,
-  }, [workout]);
+  }, [workout, isManualReps]);
 
   const {
     state,
@@ -266,7 +267,7 @@ export default function ActiveWorkoutScreen() {
             <Ionicons name="checkmark-circle" size={64} color={Colors.success} importantForAccessibility="no" />
             <Text style={styles.completedText}>Treino concluído!</Text>
             <Text style={styles.completedSubtext}>
-              {formatDuration(workout.sets * (workout.repsPerSet * workout.top + workout.restSeconds + workout.prepSeconds) * 1000)}
+              {formatDuration(calculateTotalDuration(workout) * 1000)}
             </Text>
             <Button
               title="Ver resumo"

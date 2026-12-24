@@ -17,7 +17,7 @@ describe('TopX - Main Flows', () => {
   describe('Workout List', () => {
     it('should display the app title', async () => {
       await expect(element(by.text('TopX'))).toBeVisible();
-      await expect(element(by.text('Seus treinos de flexão'))).toBeVisible();
+      await expect(element(by.text('Seus treinos'))).toBeVisible();
     });
 
     it('should show empty state when no workouts exist', async () => {

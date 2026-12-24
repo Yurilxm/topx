@@ -2,7 +2,7 @@
  * Tela de resumo pós-treino.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useGetWorkout } from '../../context/WorkoutContext';
 import { useHistory } from '../../hooks/useHistory';
-import { Workout } from '../../types/workout';
+import { calculateTotalDuration, Workout } from '../../types/workout';
+import { EXERCISE_MODES } from '../../constants/modes';
+import { getWorkoutRoute } from '../../utils/workoutRoute';
 import { Button } from '../../components/Button';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
 import { formatDuration, formatNumber } from '../../utils/format';
@@ -27,8 +29,18 @@ interface SessionData {
   totalReps: number;
 }
 
+/** Valor medido pela tela de treino; inválido ou ausente vira undefined. */
+function parseMeasured(value?: string): number | undefined {
+  const parsed = Number(value);
+  return value && Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
 export default function SummaryScreen() {
-  const { workoutId } = useLocalSearchParams<{ workoutId?: string }>();
+  // Séries livres informam o que foi feito; no Top tudo sai da configuração
+  const params = useLocalSearchParams<{ workoutId?: string; durationMs?: string; totalReps?: string }>();
+  const { workoutId } = params;
+  const measuredDuration = parseMeasured(params.durationMs);
+  const measuredReps = parseMeasured(params.totalReps);
   const getWorkout = useGetWorkout();
   const { addSession } = useHistory();
 
@@ -46,10 +58,13 @@ export default function SummaryScreen() {
     return {
       workout,
       completedAt,
-      duration: workout.sets * (workout.repsPerSet * workout.top + workout.restSeconds + workout.prepSeconds) * 1000,
-      totalReps: workout.sets * workout.repsPerSet,
+      duration: measuredDuration ?? calculateTotalDuration(workout) * 1000,
+      totalReps: measuredReps ?? workout.sets * workout.repsPerSet,
     };
-  }, [workout, completedAt]);
+  }, [workout, completedAt, measuredDuration, measuredReps]);
+
+  const [saveFailed, setSaveFailed] = useState(false);
+  const savedRef = useRef(false);
 
   // Salvar no histórico ao montar
   useEffect(() => {
@@ -57,7 +72,9 @@ export default function SummaryScreen() {
       router.back();
       return;
     }
-    // Adicionar ao histórico (fire and forget)
+    // Uma vez por conclusão, mesmo que o treino mude com a tela aberta
+    if (savedRef.current) return;
+    savedRef.current = true;
     addSession({
       workoutId: workout.id,
       name: workout.name,
@@ -65,8 +82,11 @@ export default function SummaryScreen() {
       duration: session.duration,
       sets: session.workout.sets,
       reps: session.totalReps,
-    }).catch(console.warn);
-  }, [workout, session, addSession, router]);
+    }).catch((error) => {
+      console.warn('Erro ao salvar no histórico:', error);
+      setSaveFailed(true);
+    });
+  }, [workout, session, addSession]);
 
   if (!session || !workout) return null;
 
@@ -85,7 +105,7 @@ export default function SummaryScreen() {
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.closeButton}
-            onPress={() => router.replace('/(tabs)')}
+            onPress={() => router.dismissTo('/(tabs)')}
             activeOpacity={0.7}
             accessibilityLabel="Fechar"
             accessibilityHint="Toque duas vezes para voltar à lista de treinos"
@@ -100,6 +120,9 @@ export default function SummaryScreen() {
           <Ionicons name="checkmark-circle" size={64} color={Colors.success} importantForAccessibility="no" />
           <Text style={styles.badgeTitle}>Treino concluído!</Text>
           <Text style={styles.badgeSubtitle}>{session.workout.name}</Text>
+          {saveFailed && (
+            <Text style={styles.saveError}>Não foi possível salvar no histórico</Text>
+          )}
         </View>
 
         {/* Stats grid */}
@@ -126,11 +149,10 @@ export default function SummaryScreen() {
             accessibilityLabel={`Total de repetições: ${formatNumber(session.totalReps)}`}
           />
           <StatCard
-            label="Top usado"
-            value={`Top ${session.workout.top}`}
-            icon="trophy"
+            {...(session.workout.exerciseType === 'manual-reps'
+              ? { label: 'Modo', value: EXERCISE_MODES['manual-reps'].label, icon: 'barbell' as const }
+              : { label: 'Top usado', value: `Top ${session.workout.top}`, icon: 'trophy' as const })}
             color="#FFD700"
-            accessibilityLabel={`Top usado: Top ${session.workout.top}`}
           />
         </View>
 
@@ -174,7 +196,7 @@ export default function SummaryScreen() {
           <Button
             title="Novo treino"
             variant="large"
-            onPress={() => router.replace('/(tabs)')}
+            onPress={() => router.dismissTo('/(tabs)')}
             style={styles.mainAction}
             accessibilityLabel="Criar novo treino"
             accessibilityHint="Toque duas vezes para criar um novo treino"
@@ -182,10 +204,7 @@ export default function SummaryScreen() {
           <Button
             title="Repetir este"
             variant="secondary"
-            onPress={() => router.push({
-              pathname: '/(auth)/workout',
-              params: { workoutId: workoutId || '' },
-            })}
+            onPress={() => router.replace(getWorkoutRoute(workout))}
             style={styles.secondaryAction}
             accessibilityLabel="Repetir este treino"
             accessibilityHint="Toque duas vezes para iniciar o mesmo treino novamente"
@@ -206,7 +225,7 @@ interface StatCardProps {
 
 function StatCard({ label, value, icon, color, accessibilityLabel }: StatCardProps) {
   return (
-    <View style={styles.statCard} accessibilityLabel={accessibilityLabel} accessibilityRole="image">
+    <View style={styles.statCard} accessibilityLabel={accessibilityLabel ?? `${label}: ${value}`} accessibilityRole="image">
       <View style={[styles.statIconBg, { backgroundColor: `${color}20` }]} importantForAccessibility="no">
         <Ionicons name={icon} size={28} color={color} />
       </View>
@@ -250,6 +269,10 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     color: Colors.textSecondary,
   },
+  saveError: {
+    fontSize: FontSize.sm,
+    color: Colors.error,
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -278,6 +301,7 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xl,
     fontWeight: FontWeight.bold,
     color: Colors.textPrimary,
+    textAlign: 'center',
   },
   statLabel: {
     fontSize: FontSize.xs,

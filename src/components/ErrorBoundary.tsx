@@ -4,10 +4,10 @@
  */
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { View, Text, StyleSheet, Alert } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../constants/theme';
-import { Button, ButtonVariant } from './Button';
+import { Colors, Spacing, FontSize, FontWeight } from '../constants/theme';
+import { Button } from './Button';
 
 interface Props {
   children: ReactNode;
@@ -59,14 +59,6 @@ export class ErrorBoundary extends Component<Props, State> {
               onPress={this.handleRetry}
               style={styles.retryButton}
             />
-            <Button
-              title="Voltar ao início"
-              variant="secondary"
-              onPress={() => {
-                // Navegar para home - usar router se disponível
-              }}
-              style={styles.homeButton}
-            />
           </View>
         </View>
       );
@@ -107,9 +99,6 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   retryButton: {
-    width: '100%',
-  },
-  homeButton: {
     width: '100%',
   },
 });

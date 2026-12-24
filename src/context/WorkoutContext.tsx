@@ -13,7 +13,6 @@ import React, {
 import { Workout } from '../types/workout';
 import {
   loadWorkouts,
-  saveWorkouts,
   addWorkout,
   updateWorkout,
   deleteWorkout,
@@ -22,6 +21,7 @@ import {
   createWorkoutFromForm,
   resetAllWorkouts,
 } from '../utils/storage';
+import { clearHistory } from '../utils/historyStorage';
 
 interface WorkoutContextValue {
   workouts: Workout[];
@@ -48,9 +48,9 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    initializeDefaultWorkout().then(() => {
-      refreshWorkouts();
-    });
+    initializeDefaultWorkout()
+      .catch((error) => console.warn('Erro ao preparar treinos:', error))
+      .then(refreshWorkouts);
   }, [refreshWorkouts]);
 
   const createWorkout = useCallback(async (data: Parameters<typeof createWorkoutFromForm>[0]) => {
@@ -90,6 +90,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
 
   const resetWorkouts = useCallback(async () => {
     await resetAllWorkouts();
+    await clearHistory();
     await refreshWorkouts();
   }, [refreshWorkouts]);
 

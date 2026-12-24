@@ -2,8 +2,9 @@
  * Tela de histórico de treinos.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   FlatList,
@@ -13,17 +14,33 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useGetWorkout } from '../../context/WorkoutContext';
 import { useHistory } from '../../hooks/useHistory';
 import { HistoryItem } from '../../utils/historyStorage';
-import { Button } from '../../components/Button';
-import { Loading, HistoryItemSkeleton } from '../../components/Loading';
+import { HistoryItemSkeleton } from '../../components/Loading';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
 import { formatDuration } from '../../utils/format';
+import { getWorkoutRoute } from '../../utils/workoutRoute';
 
 export default function HistoryScreen() {
   const { history, isLoading, refreshHistory } = useHistory();
+  const getWorkout = useGetWorkout();
   const [refreshing, setRefreshing] = useState(false);
+
+  // A aba continua montada enquanto o treino acontece em outra tela
+  useFocusEffect(useCallback(() => {
+    void refreshHistory();
+  }, [refreshHistory]));
+
+  const handleRepeat = (item: HistoryItem) => {
+    const workout = getWorkout(item.workoutId);
+    if (workout) {
+      router.push(getWorkoutRoute(workout));
+    } else {
+      Alert.alert('Treino excluído', 'Este treino não está mais na sua lista.');
+    }
+  };
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -48,10 +65,7 @@ export default function HistoryScreen() {
   const renderItem = ({ item }: { item: HistoryItem }) => (
     <TouchableOpacity
       style={styles.historyItem}
-      onPress={() => router.push({
-        pathname: '/(auth)/workout',
-        params: { workoutId: item.workoutId },
-      })}
+      onPress={() => handleRepeat(item)}
       activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityLabel={item.name}

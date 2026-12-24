@@ -2,6 +2,8 @@
  * Utilitários de formatação.
  */
 
+import type { ExerciseType } from '../types/workout';
+
 /**
  * Formata milissegundos para MM:SS ou SS.
  */
@@ -39,13 +41,16 @@ export function formatNumber(num: number): string {
 
 /**
  * Gera label amigável do treino para cards.
- * Ex: "20 séries × 10 rep • Top 2 • 30s descanso"
+ * Ex: "20 séries × 10 rep · Top 2 · 30s descanso"; séries livres não têm Top.
  */
 export function formatWorkoutSummary(workout: {
+  exerciseType?: ExerciseType;
   sets: number;
   repsPerSet: number;
   top: number;
   restSeconds: number;
 }): string {
-  return `${workout.sets} séries × ${workout.repsPerSet} rep · Top ${workout.top} · ${workout.restSeconds}s descanso`;
+  const sets = `${workout.sets} ${workout.sets === 1 ? 'série' : 'séries'} × ${workout.repsPerSet} rep`;
+  const top = workout.exerciseType === 'manual-reps' ? '' : ` · Top ${workout.top}`;
+  return `${sets}${top} · ${workout.restSeconds}s descanso`;
 }

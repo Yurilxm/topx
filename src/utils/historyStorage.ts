@@ -4,6 +4,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateWorkoutId as generateId } from '../types/workout';
+import { readList, runExclusive } from './jsonStore';
 
 export const HISTORY_STORAGE_KEY = 'topx_history_v1';
 
@@ -17,31 +18,32 @@ export interface HistoryItem {
   reps: number;
 }
 
+function isHistoryItem(value: unknown): value is HistoryItem {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as HistoryItem;
+  return (
+    typeof item.id === 'string' &&
+    typeof item.workoutId === 'string' &&
+    typeof item.name === 'string' &&
+    typeof item.date === 'number' &&
+    typeof item.duration === 'number' &&
+    typeof item.sets === 'number' &&
+    typeof item.reps === 'number'
+  );
+}
+
+/** Lança se a leitura falhar; usada por tudo que grava em seguida. */
+async function readHistory(): Promise<HistoryItem[]> {
+  const { items } = await readList(HISTORY_STORAGE_KEY);
+  return items.filter(isHistoryItem).sort((a, b) => b.date - a.date); // Mais recentes primeiro
+}
+
 /**
  * Carrega todo o histórico.
  */
 export async function loadHistory(): Promise<HistoryItem[]> {
   try {
-    const data = await AsyncStorage.getItem(HISTORY_STORAGE_KEY);
-    if (!data) return [];
-
-    const parsed = JSON.parse(data);
-    if (!Array.isArray(parsed)) return [];
-
-    // Validar e filtrar itens válidos
-    return parsed.filter((item): item is HistoryItem => {
-      return (
-        typeof item === 'object' &&
-        item !== null &&
-        typeof item.id === 'string' &&
-        typeof item.workoutId === 'string' &&
-        typeof item.name === 'string' &&
-        typeof item.date === 'number' &&
-        typeof item.duration === 'number' &&
-        typeof item.sets === 'number' &&
-        typeof item.reps === 'number'
-      );
-    }).sort((a, b) => b.date - a.date); // Mais recentes primeiro
+    return await readHistory();
   } catch (error) {
     console.warn('Erro ao carregar histórico:', error);
     return [];
@@ -64,34 +66,38 @@ export async function saveHistory(history: HistoryItem[]): Promise<void> {
  * Adiciona uma nova sessão ao histórico.
  * Retorna o ID da sessão adicionada.
  */
-export async function addHistorySession(session: Omit<HistoryItem, 'id'>): Promise<string> {
-  const history = await loadHistory();
-  const newSession: HistoryItem = {
-    ...session,
-    id: generateId(),
-  };
-  history.unshift(newSession); // Mais recentes primeiro
-  await saveHistory(history);
-  return newSession.id;
+export function addHistorySession(session: Omit<HistoryItem, 'id'>): Promise<string> {
+  return runExclusive(async () => {
+    const history = await readHistory();
+    const newSession: HistoryItem = {
+      ...session,
+      id: generateId(),
+    };
+    await saveHistory([newSession, ...history]); // Mais recentes primeiro
+    return newSession.id;
+  });
 }
 
 /**
  * Remove uma sessão do histórico.
  */
-export async function deleteHistorySession(id: string): Promise<void> {
-  const history = await loadHistory();
-  const filtered = history.filter(item => item.id !== id);
-  await saveHistory(filtered);
+export function deleteHistorySession(id: string): Promise<void> {
+  return runExclusive(async () => {
+    const history = await readHistory();
+    await saveHistory(history.filter(item => item.id !== id));
+  });
 }
 
 /**
  * Limpa todo o histórico.
  */
-export async function clearHistory(): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(HISTORY_STORAGE_KEY);
-  } catch (error) {
-    console.warn('Erro ao limpar histórico:', error);
-    throw error;
-  }
+export function clearHistory(): Promise<void> {
+  return runExclusive(async () => {
+    try {
+      await AsyncStorage.removeItem(HISTORY_STORAGE_KEY);
+    } catch (error) {
+      console.warn('Erro ao limpar histórico:', error);
+      throw error;
+    }
+  });
 }

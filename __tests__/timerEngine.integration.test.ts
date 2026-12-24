@@ -12,13 +12,14 @@ import { Workout } from '../src/types/workout';
 global.requestAnimationFrame = (callback: FrameRequestCallback) => {
   return setTimeout(callback, 16) as unknown as number;
 };
-global.cancelAnimationFrame = (id: number) => {
-  clearTimeout(id);
+global.cancelAnimationFrame = (id?: number | null) => {
+  clearTimeout(id ?? undefined);
 };
 
 const TEST_WORKOUT: Workout = {
   id: 'test-workout',
   name: 'Teste',
+  exerciseType: 'pushup',
   sets: 2,
   repsPerSet: 2,
   top: 1,

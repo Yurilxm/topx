@@ -12,9 +12,6 @@ import {
   StyleSheet,
   Alert,
   RefreshControl,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,10 +19,11 @@ import { router } from 'expo-router';
 import { useWorkouts, useDeleteWorkout, useDuplicateWorkout } from '../../context/WorkoutContext';
 import { Workout } from '../../types/workout';
 import { Button } from '../../components/Button';
-import { Loading, WorkoutCardSkeleton } from '../../components/Loading';
+import { WorkoutCardSkeleton } from '../../components/Loading';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
 import { formatWorkoutSummary } from '../../utils/format';
+import { getWorkoutRoute } from '../../utils/workoutRoute';
 
 interface WorkoutCardProps {
   workout: Workout;
@@ -42,7 +40,7 @@ function WorkoutCard({ workout, onPress, onEdit, onDuplicate, onDelete }: Workou
       onPress={onPress}
       activeOpacity={0.8}
       accessibilityRole="button"
-      accessibilityLabel={`Treino: ${formatWorkoutSummary(workout)}`}
+      accessibilityLabel={`${workout.name}: ${formatWorkoutSummary(workout)}`}
     >
       <View style={styles.cardContent}>
         <View style={styles.cardMain}>
@@ -81,22 +79,19 @@ function WorkoutCard({ workout, onPress, onEdit, onDuplicate, onDelete }: Workou
 }
 
 export default function WorkoutListScreen() {
-  const { workouts, isLoading } = useWorkouts();
+  const { workouts, isLoading, refreshWorkouts } = useWorkouts();
   const deleteWorkout = useDeleteWorkout();
   const duplicateWorkout = useDuplicateWorkout();
   const [refreshing, setRefreshing] = React.useState(false);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    // Workouts já são carregados pelo context
+    await refreshWorkouts();
     setRefreshing(false);
-  }, []);
+  }, [refreshWorkouts]);
 
   const handlePress = useCallback((workout: Workout) => {
-    router.push({
-      pathname: '/(auth)/workout',
-      params: { workoutId: workout.id },
-    });
+    router.push(getWorkoutRoute(workout));
   }, []);
 
   const handleEdit = useCallback((workout: Workout) => {
@@ -107,7 +102,11 @@ export default function WorkoutListScreen() {
   }, []);
 
   const handleDuplicate = useCallback(async (workout: Workout) => {
-    await duplicateWorkout(workout.id);
+    try {
+      await duplicateWorkout(workout.id);
+    } catch {
+      Alert.alert('Erro', 'Não foi possível duplicar o treino');
+    }
   }, [duplicateWorkout]);
 
   const [deleteConfirm, setDeleteConfirm] = useState<Workout | null>(null);
@@ -117,9 +116,12 @@ export default function WorkoutListScreen() {
   }, []);
 
   const handleDeleteConfirm = useCallback(async () => {
-    if (deleteConfirm) {
+    if (!deleteConfirm) return;
+    setDeleteConfirm(null);
+    try {
       await deleteWorkout(deleteConfirm.id);
-      setDeleteConfirm(null);
+    } catch {
+      Alert.alert('Erro', 'Não foi possível excluir o treino');
     }
   }, [deleteConfirm, deleteWorkout]);
 
@@ -147,7 +149,7 @@ export default function WorkoutListScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>TopX</Text>
-          <Text style={styles.headerSubtitle}>Seus treinos de flexão</Text>
+          <Text style={styles.headerSubtitle}>Seus treinos</Text>
         </View>
         <View style={styles.listContent} accessibilityLiveRegion="polite">
           <WorkoutCardSkeleton />
@@ -162,7 +164,7 @@ export default function WorkoutListScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>TopX</Text>
-        <Text style={styles.headerSubtitle}>Seus treinos de flexão</Text>
+        <Text style={styles.headerSubtitle}>Seus treinos</Text>
       </View>
 
       {/* Botão flutuante para criar novo treino */}

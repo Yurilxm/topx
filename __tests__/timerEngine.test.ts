@@ -41,6 +41,7 @@ describe('TimerEngine', () => {
   const defaultWorkout: Workout = {
     id: 'test',
     name: 'Test Workout',
+    exerciseType: 'pushup',
     sets: 2,
     repsPerSet: 2,
     top: 2,
@@ -254,6 +255,7 @@ describe('TimerEngine - diferentes configurações', () => {
     const workout: Workout = {
       id: 'test',
       name: 'Single',
+      exerciseType: 'pushup',
       sets: 1,
       repsPerSet: 1,
       top: 1,
@@ -282,6 +284,7 @@ describe('TimerEngine - diferentes configurações', () => {
     const workout: Workout = {
       id: 'test',
       name: 'No Rest',
+      exerciseType: 'pushup',
       sets: 2,
       repsPerSet: 1,
       top: 1,

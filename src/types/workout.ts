@@ -11,8 +11,8 @@ export interface Workout {
   name: string;
   exerciseType: ExerciseType; // Tipo de exercício
   sets: number;               // Número de séries
-  repsPerSet: number;         // Repetições por série (para manual-reps = target reps)
-  top: number;                // Segundos por repetição (ex: 2 = Top 2) - apenas pushup
+  repsPerSet: number;         // Repetições por série (para manual-reps = meta)
+  top: number;                // Segundos por repetição (ex: 2 = Top 2); NO_TOP em manual-reps
   restSeconds: number;        // Descanso entre séries
   prepSeconds: number;        // Contagem de preparação (padrão 5)
   createdAt: number;          // Timestamp de criação
@@ -33,6 +33,33 @@ export const DEFAULT_WORKOUT: Workout = {
   createdAt: 0,
   updatedAt: 0,
 };
+
+/** Valor de `top` nos treinos que não usam Top (séries livres). */
+export const NO_TOP = 0;
+
+export const DEFAULT_SERIES_WORKOUT: Workout = {
+  id: 'default-series',
+  name: 'Abdominal 3x10',
+  exerciseType: 'manual-reps',
+  sets: 3,
+  repsPerSet: 10,
+  top: NO_TOP,
+  restSeconds: 60,
+  prepSeconds: 10,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+/**
+ * Deixa o `top` coerente com o modo, para que trocar de modo não deixe resto
+ * do anterior no treino salvo.
+ */
+export function normalizeWorkoutMode(workout: Workout): Workout {
+  if (workout.exerciseType === 'manual-reps') {
+    return workout.top === NO_TOP ? workout : { ...workout, top: NO_TOP };
+  }
+  return workout.top >= 1 ? workout : { ...workout, top: DEFAULT_WORKOUT.top };
+}
 
 export const WORKOUT_STORAGE_KEY = '@topx:workouts';
 
@@ -97,14 +124,8 @@ export function validateWorkout(input: Partial<Workout>): Partial<Record<keyof W
 export function createDefaultWorkout(exerciseType: ExerciseType = 'pushup'): Workout {
   const now = Date.now();
   return {
+    ...(exerciseType === 'pushup' ? DEFAULT_WORKOUT : DEFAULT_SERIES_WORKOUT),
     id: generateWorkoutId(),
-    name: exerciseType === 'pushup' ? '20x10 no Top 2' : 'Abdominal 10x3',
-    exerciseType,
-    sets: exerciseType === 'pushup' ? 20 : 10,
-    repsPerSet: exerciseType === 'pushup' ? 10 : 10,
-    top: exerciseType === 'pushup' ? 2 : 1,
-    restSeconds: 30,
-    prepSeconds: 10,
     createdAt: now,
     updatedAt: now,
   };
@@ -140,9 +161,12 @@ export function getTopLabel(top: number): string {
 }
 
 /**
- * Calcula o tempo total do treino em segundos.
+ * Calcula o tempo total do treino em segundos. Em séries livres (sem Top) o
+ * tempo das repetições é desconhecido: conta só preparação e descansos.
  */
-export function calculateTotalDuration(workout: Workout): number {
+export function calculateTotalDuration(
+  workout: Pick<Workout, 'sets' | 'repsPerSet' | 'top' | 'restSeconds' | 'prepSeconds'>
+): number {
   const workTimePerSet = workout.repsPerSet * workout.top;
   const totalWorkTime = workout.sets * workTimePerSet;
   const totalRestTime = (workout.sets - 1) * workout.restSeconds;

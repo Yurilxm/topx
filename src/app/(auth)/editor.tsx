@@ -1,8 +1,8 @@
 /**
- * Editor de treino: inputs numéricos grandes + botões Top 2/3/4/5.
+ * Editor de treino: modo, inputs numéricos grandes e, só na flexão, os botões Top 2/3/4/5.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -18,10 +18,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useUpdateWorkout, useGetWorkout, useAddWorkout } from '../../context/WorkoutContext';
-import { Workout, ExerciseType, validateWorkout, DEFAULT_WORKOUT } from '../../types/workout';
+import { Workout, ExerciseType, calculateTotalDuration, validateWorkout } from '../../types/workout';
 import { Button } from '../../components/Button';
 import { NumberInput } from '../../components/Input';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
+import { EXERCISE_MODES } from '../../constants/modes';
+import { createEditorForm, editorFormToData, setEditorNumber, WorkoutNumbers } from '../../utils/editorForm';
+import { formatDuration, formatWorkoutSummary } from '../../utils/format';
 
 const TOP_PRESETS = [
   { label: 'Top 2', value: 2, color: '#4ECDC4' },
@@ -30,133 +33,82 @@ const TOP_PRESETS = [
   { label: 'Top 5', value: 5, color: '#FFEAA7' },
 ];
 
+const MODE_OPTIONS: { type: ExerciseType; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
+  { type: 'pushup', icon: 'flash' },
+  { type: 'manual-reps', icon: 'barbell' },
+];
+
 export default function WorkoutEditorScreen() {
   const { workoutId } = useLocalSearchParams<{ workoutId?: string }>();
   const getWorkout = useGetWorkout();
   const updateWorkout = useUpdateWorkout();
   const createWorkout = useAddWorkout();
 
-  // Initialize form state with defaults or loaded workout
-  const [formData, setFormData] = useState<{
-    name: string;
-    exerciseType: ExerciseType;
-    sets: number;
-    repsPerSet: number;
-    top: number;
-    restSeconds: number;
-    prepSeconds: number;
-  }>(() => {
-    if (workoutId) {
-      const workout = getWorkout(workoutId);
-      if (workout) {
-        return {
-          name: workout.name,
-          exerciseType: workout.exerciseType || 'pushup',
-          sets: workout.sets,
-          repsPerSet: workout.repsPerSet,
-          top: workout.top,
-          restSeconds: workout.restSeconds,
-          prepSeconds: workout.prepSeconds,
-        };
-      }
-    }
-    return {
-      name: 'Novo treino',
-      exerciseType: 'pushup',
-      sets: DEFAULT_WORKOUT.sets,
-      repsPerSet: DEFAULT_WORKOUT.repsPerSet,
-      top: DEFAULT_WORKOUT.top,
-      restSeconds: DEFAULT_WORKOUT.restSeconds,
-      prepSeconds: DEFAULT_WORKOUT.prepSeconds,
-    };
-  });
-
+  const [form, setForm] = useState(() => createEditorForm(workoutId ? getWorkout(workoutId) : undefined));
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof Workout, string>>>({});
 
-  // Update form when workoutId changes (for editing different workouts)
+  // Treino já carregado no formulário. Recarregar a cada mudança do contexto
+  // apagaria o que está sendo digitado.
+  const loadedId = useRef(workoutId && getWorkout(workoutId) ? workoutId : undefined);
+
   useEffect(() => {
-    if (workoutId) {
-      const workout = getWorkout(workoutId);
-      if (workout) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setFormData({
-          name: workout.name,
-          exerciseType: workout.exerciseType || 'pushup',
-          sets: workout.sets,
-          repsPerSet: workout.repsPerSet,
-          top: workout.top,
-          restSeconds: workout.restSeconds,
-          prepSeconds: workout.prepSeconds,
-        });
-      }
+    if (!workoutId || loadedId.current === workoutId) return;
+    const workout = getWorkout(workoutId);
+    if (workout) {
+      loadedId.current = workoutId;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setForm(createEditorForm(workout));
     }
   }, [workoutId, getWorkout]);
 
-  const { name, exerciseType, sets, repsPerSet, top, restSeconds, prepSeconds } = formData;
+  const { name, exerciseType } = form;
+  const numbers = form.drafts[exerciseType];
+  const { sets, repsPerSet, top, restSeconds, prepSeconds } = numbers;
+  const isPushup = exerciseType === 'pushup';
+  const mode = EXERCISE_MODES[exerciseType];
 
-  const updateForm = useCallback(<T extends keyof typeof formData>(field: T, value: (typeof formData)[T]) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
+  const updateNumber = useCallback((field: keyof WorkoutNumbers, value: number) => {
+    setForm(prev => setEditorNumber(prev, field, value));
     setErrors(prev => ({ ...prev, [field]: undefined }));
   }, []);
 
-  const validate = useCallback(() => {
-    const workout: Workout = {
-      id: workoutId || '',
-      name,
-      exerciseType,
-      sets,
-      repsPerSet,
-      top,
-      restSeconds,
-      prepSeconds,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    const validationErrors = validateWorkout(workout);
-    setErrors(validationErrors);
-    return Object.keys(validationErrors).length === 0;
-  }, [workoutId, name, exerciseType, sets, repsPerSet, top, restSeconds, prepSeconds]);
+  const handleModeSelect = useCallback((next: ExerciseType) => {
+    setForm(prev => ({ ...prev, exerciseType: next }));
+    setErrors({});
+  }, []);
 
   const handleSave = useCallback(async () => {
-    if (!validate()) return;
+    const data = editorFormToData(form);
+    const validationErrors = validateWorkout(data);
+    setErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) return;
 
     setSaving(true);
     try {
-      const workoutData = {
-        name: name.trim(),
-        exerciseType,
-        sets,
-        repsPerSet,
-        top,
-        restSeconds,
-        prepSeconds,
-      };
-
-      if (workoutId) {
-        await updateWorkout(workoutId, workoutData);
-      } else {
-        const result = await createWorkout(workoutData);
-        if (!result.success) {
-          Alert.alert('Erro', result.errors.join(', '));
-          return;
-        }
+      const result = workoutId
+        ? await updateWorkout(workoutId, data)
+        : await createWorkout(data);
+      if (!result.success) {
+        Alert.alert('Erro', result.errors.join(', '));
+        return;
       }
       router.back();
-    } catch (error) {
+    } catch {
       Alert.alert('Erro', 'Não foi possível salvar o treino');
     } finally {
       setSaving(false);
     }
-  }, [workoutId, name, exerciseType, sets, repsPerSet, top, restSeconds, prepSeconds, validate, updateWorkout, createWorkout]);
+  }, [workoutId, form, updateWorkout, createWorkout]);
 
   const handleTopSelect = useCallback((value: number) => {
-    updateForm('top', value);
-  }, [updateForm]);
+    updateNumber('top', value);
+  }, [updateNumber]);
 
   const handleNameChange = useCallback((text: string) => {
-    updateForm('name', text);
-  }, [updateForm]);
+    setForm(prev => ({ ...prev, name: text }));
+    setErrors(prev => ({ ...prev, name: undefined }));
+  }, []);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -191,7 +143,8 @@ export default function WorkoutEditorScreen() {
                 style={styles.nameInput}
                 value={name}
                 onChangeText={handleNameChange}
-                placeholder="Meu treino de flexão"
+                placeholder={mode.namePlaceholder}
+                placeholderTextColor={Colors.textMuted}
                 maxLength={30}
                 autoCapitalize="words"
                 autoCorrect={false}
@@ -209,49 +162,32 @@ export default function WorkoutEditorScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>Tipo de exercício</Text>
             <View style={styles.exerciseTypeSelector}>
-              <TouchableOpacity
-                style={[
-                  styles.exerciseTypeButton,
-                  exerciseType === 'pushup' && styles.exerciseTypeButtonActive,
-                ]}
-                onPress={() => updateForm('exerciseType', 'pushup')}
-                accessibilityRole="button"
-                accessibilityState={{ selected: exerciseType === 'pushup' }}
-                accessibilityLabel="Flexão (sensor de proximidade)"
-                accessibilityHint={exerciseType === 'pushup' ? 'Já selecionado' : 'Toque duas vezes para selecionar'}
-              >
-                <Ionicons name="flash" size={24} color={exerciseType === 'pushup' ? '#FFFFFF' : Colors.textPrimary} />
-                <Text style={[
-                  styles.exerciseTypeButtonText,
-                  exerciseType === 'pushup' && { color: '#FFFFFF', fontWeight: FontWeight.bold },
-                ]}>
-                  Flexão
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.exerciseTypeButton,
-                  exerciseType === 'manual-reps' && styles.exerciseTypeButtonActive,
-                ]}
-                onPress={() => updateForm('exerciseType', 'manual-reps')}
-                accessibilityRole="button"
-                accessibilityState={{ selected: exerciseType === 'manual-reps' }}
-                accessibilityLabel="Contador manual (abdominal, barra, agachamento)"
-                accessibilityHint={exerciseType === 'manual-reps' ? 'Já selecionado' : 'Toque duas vezes para selecionar'}
-              >
-                <Ionicons name="add-circle" size={24} color={exerciseType === 'manual-reps' ? '#FFFFFF' : Colors.textPrimary} />
-                <Text style={[
-                  styles.exerciseTypeButtonText,
-                  exerciseType === 'manual-reps' && { color: '#FFFFFF', fontWeight: FontWeight.bold },
-                ]}>
-                  Contador manual
-                </Text>
-              </TouchableOpacity>
+              {MODE_OPTIONS.map(({ type, icon }) => {
+                const selected = exerciseType === type;
+                return (
+                  <TouchableOpacity
+                    key={type}
+                    style={[styles.exerciseTypeButton, selected && styles.exerciseTypeButtonActive]}
+                    onPress={() => handleModeSelect(type)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={EXERCISE_MODES[type].accessibilityLabel}
+                    accessibilityHint={selected ? 'Já selecionado' : 'Toque duas vezes para selecionar'}
+                    testID={`mode-${type}`}
+                  >
+                    <Ionicons name={icon} size={24} color={selected ? '#000000' : Colors.textPrimary} />
+                    <Text style={[styles.exerciseTypeButtonText, selected && styles.exerciseTypeButtonTextActive]}>
+                      {EXERCISE_MODES[type].label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
+            <Text style={styles.modeHint}>{mode.hint}</Text>
           </View>
 
           {/* Presets Top (apenas para flexão) */}
-          {exerciseType === 'pushup' && (
+          {isPushup && (
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>Top</Text>
             <View style={styles.presetRow}>
@@ -284,12 +220,14 @@ export default function WorkoutEditorScreen() {
             </View>
           )}
 
-          {/* Inputs numéricos */}
+          {/* Inputs numéricos: a key por modo descarta o texto em edição ao trocar */}
           <View style={styles.inputsGrid}>
             <NumberInput
+              key={`${exerciseType}-sets`}
+              testID="sets-input"
               label="Séries"
               value={sets}
-              onValueChange={v => updateForm('sets', v)}
+              onValueChange={v => updateNumber('sets', v)}
               min={1}
               max={99}
               unit="séries"
@@ -299,9 +237,11 @@ export default function WorkoutEditorScreen() {
               accessibilityHint="Quantas séries você vai fazer. Valor atual: séries"
             />
             <NumberInput
+              key={`${exerciseType}-reps`}
+              testID="reps-input"
               label="Repetições"
               value={repsPerSet}
-              onValueChange={v => updateForm('repsPerSet', v)}
+              onValueChange={v => updateNumber('repsPerSet', v)}
               min={1}
               max={99}
               unit="reps"
@@ -311,9 +251,11 @@ export default function WorkoutEditorScreen() {
               accessibilityHint="Quantas repetições em cada série. Valor atual: repetições"
             />
             <NumberInput
+              key={`${exerciseType}-rest`}
+              testID="rest-input"
               label="Descanso (s)"
               value={restSeconds}
-              onValueChange={v => updateForm('restSeconds', v)}
+              onValueChange={v => updateNumber('restSeconds', v)}
               min={0}
               max={300}
               step={5}
@@ -324,9 +266,11 @@ export default function WorkoutEditorScreen() {
               accessibilityHint="Segundos de descanso. Zero para pular descanso. Valor atual: segundos"
             />
             <NumberInput
+              key={`${exerciseType}-prep`}
+              testID="prep-input"
               label="Preparação (s)"
               value={prepSeconds}
-              onValueChange={v => updateForm('prepSeconds', v)}
+              onValueChange={v => updateNumber('prepSeconds', v)}
               min={0}
               max={60}
               step={5}
@@ -339,13 +283,15 @@ export default function WorkoutEditorScreen() {
           </View>
 
           {/* Preview do treino */}
-          <View style={styles.previewCard}>
+          <View style={styles.previewCard} testID="workout-preview">
             <Text style={styles.previewTitle}>Preview</Text>
             <Text style={styles.previewText}>
-              {sets} séries × {repsPerSet} reps · Top {top} · {restSeconds}s descanso
+              {formatWorkoutSummary({ exerciseType, ...numbers })}
             </Text>
             <Text style={styles.previewText}>
-              Preparação: {prepSeconds}s · Total estimado: ~{Math.round((sets * (repsPerSet * top + restSeconds + prepSeconds)) / 60)} min
+              Preparação: {prepSeconds}s · {isPushup
+                ? `Total estimado: ~${Math.max(1, Math.round(calculateTotalDuration(numbers) / 60))} min`
+                : `Descanso total: ${formatDuration(Math.max(0, sets - 1) * restSeconds * 1000)}`}
             </Text>
           </View>
 
@@ -522,5 +468,13 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     fontWeight: FontWeight.semibold,
     color: Colors.textPrimary,
+  },
+  exerciseTypeButtonTextActive: {
+    color: '#000000',
+    fontWeight: FontWeight.bold,
+  },
+  modeHint: {
+    fontSize: FontSize.sm,
+    color: Colors.textSecondary,
   },
 });

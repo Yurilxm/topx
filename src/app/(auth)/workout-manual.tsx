@@ -1,225 +1,95 @@
 /**
- * Tela de treino para exercícios com contador manual (abdominal, barra, agachamento, etc.).
- * Fluxo: Preparação → Série (contador manual) → Descanso (timer automático) → Próxima série → Fim
+ * Tela do modo "Séries livres" (barra, abdominal, agachamento…).
+ * Preparação e descanso são cronometrados; a série termina quando o usuário a conclui.
  */
 
-import React, { useEffect, useCallback, useState, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
+  BackHandler,
   Platform,
-  Alert,
-  Vibration,
+  StyleSheet,
+  Text,
   TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useWorkouts, useGetWorkout } from '../../context/WorkoutContext';
-import { TimerEngine } from '../../utils/timerEngine';
-import { generateTimeline } from '../../types/timeline';
+import { useGetWorkout, useWorkouts } from '../../context/WorkoutContext';
 import { Workout } from '../../types/workout';
 import { Button } from '../../components/Button';
-import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../constants/theme';
+import { ConfirmModal } from '../../components/ConfirmModal';
+import { Colors, Spacing, BorderRadius, FontSize, FontWeight, PhaseConfig } from '../../constants/theme';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
+import { useSeriesSession } from '../../hooks/useSeriesSession';
 import { useSettings } from '../../hooks/useSettings';
-
-interface WorkoutManualScreenParams {
-  workoutId?: string;
-}
+import { formatTime } from '../../utils/format';
+import { getWorkoutRoute } from '../../utils/workoutRoute';
+import { MAX_REPS, SeriesState } from '../../utils/seriesSession';
 
 export default function WorkoutManualScreen() {
-  const { workoutId } = useLocalSearchParams<WorkoutManualScreenParams>();
-  const { workouts } = useWorkouts();
+  const { workoutId } = useLocalSearchParams<{ workoutId?: string }>();
+  const { isLoading } = useWorkouts();
   const getWorkout = useGetWorkout();
-  const { haptics, sounds } = useSettings();
+  const workout = workoutId ? getWorkout(workoutId) : undefined;
+  const isSeries = workout?.exerciseType === 'manual-reps';
 
-  // Manter tela acordada
-  useKeepAwake();
-
-  const workout = workoutId ? getWorkout(workoutId) : workouts[0];
-
-  // Se não for manual-reps, não renderiza nada (mas hooks já foram chamados)
-  const isManualReps = workout?.exerciseType === 'manual-reps';
-  const timeline = useMemo(() => isManualReps ? generateTimeline(workout!) : null, [workout, isManualReps]);
-
-  // Estado do timer engine - usar ref para config mutável
-  const timerEngineRef = useRef<TimerEngine | null>(null);
-  const timerEngineConfigRef = useRef({
-    onTick: () => {},
-    onBeep: () => {},
-    onComplete: () => {},
-  });
-
-  // Inicializar timerEngine apenas uma vez
   useEffect(() => {
-    if (!timerEngineRef.current && timeline) {
-      timerEngineRef.current = new TimerEngine({
-        timeline,
-        onTick: timerEngineConfigRef.current.onTick,
-        onBeep: timerEngineConfigRef.current.onBeep,
-        onComplete: timerEngineConfigRef.current.onComplete,
-      });
+    if (isLoading || isSeries) return;
+    if (workout) {
+      router.replace(getWorkoutRoute(workout));
+    } else {
+      router.dismissTo('/(tabs)');
     }
-    return () => {
-      timerEngineRef.current?.reset();
-      timerEngineRef.current = null;
-    };
-  }, [timeline]);
+  }, [isLoading, isSeries, workout]);
 
-  // Estado local
-  const [currentReps, setCurrentReps] = useState(0);
-  const [phase, setPhase] = useState<'preparing' | 'working' | 'resting' | 'completed'>('preparing');
-  const [timeRemaining, setTimeRemaining] = useState(timeline?.prepDuration || 0);
-  const [isPaused, setIsPaused] = useState(true);
-  const [currentSet, setCurrentSet] = useState(1);
-  const [completedSets, setCompletedSets] = useState(0);
+  // A key garante uma sessão nova se a rota receber outro treino
+  return workout && isSeries ? <SeriesSession key={workout.id} workout={workout} /> : null;
+}
 
-  // Callback para tick do timer
-  const handleTick = useCallback((state: any) => {
-    setPhase(state.phase);
-    setTimeRemaining(state.timeRemainingInPhase);
-    setIsPaused(state.isPaused);
-    setCurrentSet(state.currentSet);
-  }, []);
+function SeriesSession({ workout }: { workout: Workout }) {
+  const { keepAwake } = useSettings();
+  const [confirm, setConfirm] = useState<'stop' | 'restart' | null>(null);
 
-  // Callback para bipes
-  const handleBeep = useCallback((event: any) => {
-    if (sounds && haptics) {
-      Vibration.vibrate(50);
-    }
-  }, [haptics, sounds]);
-
-  // Callback para conclusão
-  const handleComplete = useCallback(() => {
-    setPhase('completed');
-    setIsPaused(true);
-    // Navegar para Summary
+  const handleComplete = useCallback((final: SeriesState) => {
     router.replace({
       pathname: '/(auth)/summary',
-      params: { workoutId: workout?.id || '' },
+      params: {
+        workoutId: workout.id,
+        durationMs: String(Math.round(final.elapsedMs)),
+        totalReps: String(final.totalReps),
+      },
     });
-  }, [router, workout?.id]);
+  }, [workout.id]);
 
-  // Atualizar callbacks do timerEngine via ref
-  useEffect(() => {
-    timerEngineConfigRef.current.onTick = handleTick;
-    timerEngineConfigRef.current.onBeep = handleBeep;
-    timerEngineConfigRef.current.onComplete = handleComplete;
-  }, [handleTick, handleBeep, handleComplete]);
+  const { state, start, pause, addReps, completeSet, skipRest, restart } = useSeriesSession(workout, handleComplete);
+  const { phase, reps, completedSets, isPaused } = state;
+  const notStarted = phase === 'preparing' && isPaused && state.elapsedMs === 0;
 
-  // Iniciar timer automaticamente na montagem
+  useKeepAwake(keepAwake && !isPaused);
+
+  // O botão voltar do Android também pede confirmação
   useEffect(() => {
-    if (timerEngineRef.current) {
-      timerEngineRef.current.start();
-      setIsPaused(false);
-      return () => timerEngineRef.current?.reset();
-    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setConfirm('stop');
+      return true;
+    });
+    return () => subscription.remove();
   }, []);
 
-  // Sincronizar estado inicial
-  useEffect(() => {
-    if (timerEngineRef.current) {
-      const state = timerEngineRef.current.getState();
-      setPhase(state.phase);
-      setTimeRemaining(state.timeRemainingInPhase);
-      setIsPaused(state.isPaused);
-      setCurrentSet(state.currentSet);
-    }
-  }, []);
-
-  // Formatar tempo mm:ss
-  const formatTime = (ms: number) => {
-    const totalSeconds = Math.ceil(ms / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  };
-
-  // Handlers
-  const handleIncrementReps = () => {
-    if (phase === 'working' && currentReps < (workout?.repsPerSet || 0)) {
-      setCurrentReps(prev => prev + 1);
-      if (haptics) Vibration.vibrate(10);
-    }
-  };
-
-  const handleDecrementReps = () => {
-    if (phase === 'working' && currentReps > 0) {
-      setCurrentReps(prev => prev - 1);
-      if (haptics) Vibration.vibrate(10);
-    }
-  };
-
-  const handleCompleteSet = () => {
-    if (phase === 'working' && currentReps >= (workout?.repsPerSet || 0)) {
-      setCompletedSets(prev => prev + 1);
-      setCurrentReps(0);
-      // Timer engine já vai para fase de descanso automaticamente
-      // Skip rest se for a última série
-      if ((completedSets + 1) >= (workout?.sets || 0)) {
-        timerEngineRef.current?.skipRest();
-      }
-    }
-  };
-
-  const handlePauseResume = () => {
-    if (isPaused) {
-      timerEngineRef.current?.resume();
-      setIsPaused(false);
+  const handleConfirm = () => {
+    setConfirm(null);
+    if (confirm === 'restart') {
+      restart();
     } else {
-      timerEngineRef.current?.pause();
-      setIsPaused(true);
+      pause();
+      router.dismissTo('/(tabs)');
     }
   };
 
-  const handleReset = () => {
-    Alert.alert('Reiniciar treino?', 'Todo o progresso será perdido.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Reiniciar', style: 'destructive', onPress: () => {
-        timerEngineRef.current?.reset();
-        setCurrentReps(0);
-        setCompletedSets(0);
-        setCurrentSet(1);
-        setPhase('preparing');
-        setTimeRemaining(timeline?.prepDuration || 0);
-        setIsPaused(true);
-      }},
-    ]);
-  };
-
-  const handleSkipRest = () => {
-    if (phase === 'resting') {
-      timerEngineRef.current?.skipRest();
-    }
-  };
-
-  // Labels de fase
-  const phaseLabels = useMemo(() => ({
-    preparing: 'Preparando',
-    working: `Série ${currentSet} de ${workout?.sets || 1}`,
-    resting: 'Descanso',
-    completed: 'Concluído',
-  }), [currentSet, workout?.sets]);
-
-  const phaseColors = useMemo(() => ({
-    preparing: Colors.accent,
-    working: Colors.success,
-    resting: Colors.warning,
-    completed: Colors.accent,
-  }), []);
-
-  const currentPhaseLabel = phaseLabels[phase];
-  const currentPhaseColor = phaseColors[phase];
-
-  // Progresso geral
-  const overallProgress = workout?.sets ? completedSets / workout.sets : 0;
-
-  // Render condicional - não retorna null antes dos hooks
-  if (!isManualReps || !workout) {
-    return null;
-  }
+  const phaseColor = PhaseConfig[phase].color;
+  const phaseLabel = phase === 'working' ? 'Sua vez' : PhaseConfig[phase].label;
+  const goalReached = reps >= workout.repsPerSet;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -227,24 +97,25 @@ export default function WorkoutManualScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => router.back()}
+          onPress={() => setConfirm('stop')}
           activeOpacity={0.7}
-          accessibilityLabel="Voltar"
+          accessibilityRole="button"
+          accessibilityLabel="Parar treino"
         >
-          <Ionicons name="chevron-back" size={28} color={Colors.textPrimary} />
+          <Ionicons name="close" size={28} color={Colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
-          <Text style={styles.workoutName}>{workout.name}</Text>
+          <Text style={styles.workoutName} numberOfLines={1}>{workout.name}</Text>
           <Text style={styles.phaseLabel} accessibilityLiveRegion="polite">
-            {currentPhaseLabel}
+            Série {state.currentSet} de {workout.sets}
           </Text>
         </View>
         <TouchableOpacity
           style={styles.resetButton}
-          onPress={handleReset}
+          onPress={() => setConfirm('restart')}
           activeOpacity={0.7}
+          accessibilityRole="button"
           accessibilityLabel="Reiniciar treino"
-          accessibilityHint="Toque duas vezes para reiniciar"
         >
           <Ionicons name="refresh" size={24} color={Colors.textSecondary} />
         </TouchableOpacity>
@@ -256,7 +127,7 @@ export default function WorkoutManualScreen() {
           <View
             style={[
               styles.progressBarFill,
-              { width: `${overallProgress * 100}%`, backgroundColor: currentPhaseColor },
+              { width: `${(completedSets / workout.sets) * 100}%`, backgroundColor: phaseColor },
             ]}
           />
         </View>
@@ -265,118 +136,91 @@ export default function WorkoutManualScreen() {
         </Text>
       </View>
 
-      {/* Timer/Contador principal */}
+      {/* Contador da série ou cronômetro */}
       <View style={styles.mainCard}>
+        <Text style={[styles.cardLabel, { color: phaseColor }]}>{phaseLabel}</Text>
         {phase === 'working' ? (
-          // Modo contador manual
-          <View style={styles.counterSection}>
-            <Text style={styles.counterLabel}>Repetições</Text>
+          <>
             <View style={styles.counterDisplay}>
-              <TouchableOpacity
-                style={styles.counterButton}
-                onPress={handleDecrementReps}
-                activeOpacity={0.7}
-                disabled={currentReps <= 0}
-                accessibilityLabel="Diminuir repetições"
-                accessibilityHint="Toque duas vezes para decrementar"
-                accessibilityState={{ disabled: currentReps <= 0 }}
-              >
-                <Text style={[
-                  styles.counterButtonText,
-                  currentReps <= 0 && styles.counterButtonTextDisabled,
-                ]}>−</Text>
-              </TouchableOpacity>
+              <CounterButton label="Diminuir repetições" symbol="−" disabled={reps <= 0} onPress={() => addReps(-1)} />
               <Text
-                style={[
-                  styles.counterNumber,
-                  currentReps >= (workout.repsPerSet || 0) && styles.counterNumberComplete,
-                ]}
-                accessibilityLabel={`${currentReps} de ${workout.repsPerSet} repetições`}
-                accessibilityRole="progressbar"
-                accessibilityValue={{ min: 0, max: workout.repsPerSet, now: currentReps }}
+                style={[styles.counterNumber, goalReached && styles.counterNumberComplete]}
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                accessibilityLabel={`${reps} de ${workout.repsPerSet} repetições`}
+                testID="reps-counter"
               >
-                {currentReps} / {workout.repsPerSet}
+                {reps} / {workout.repsPerSet}
               </Text>
-              <TouchableOpacity
-                style={styles.counterButton}
-                onPress={handleIncrementReps}
-                activeOpacity={0.7}
-                disabled={currentReps >= (workout.repsPerSet || 0)}
-                accessibilityLabel="Aumentar repetições"
-                accessibilityHint="Toque duas vezes para incrementar"
-                accessibilityState={{ disabled: currentReps >= (workout.repsPerSet || 0) }}
-              >
-                <Text style={[
-                  styles.counterButtonText,
-                  currentReps >= (workout.repsPerSet || 0) && styles.counterButtonTextDisabled,
-                ]}>+</Text>
-              </TouchableOpacity>
+              <CounterButton label="Aumentar repetições" symbol="+" disabled={reps >= MAX_REPS} onPress={() => addReps(1)} />
             </View>
-            {currentReps >= (workout.repsPerSet || 0) && (
-              <Button
-                title="Completei a série"
-                variant="large"
-                onPress={handleCompleteSet}
-                style={styles.completeButton}
-                accessibilityLabel="Finalizar série e iniciar descanso"
-                accessibilityHint="Toque duas vezes para completar a série"
-              />
-            )}
-          </View>
-        ) : (
-          // Timer automático (preparação, descanso, concluído)
-          <View style={styles.timerSection}>
-            <Text style={styles.timerLabel}>{currentPhaseLabel}</Text>
-            <Text
-              style={[
-                styles.timerNumber,
-                { color: currentPhaseColor },
-              ]}
-              accessibilityLabel={`Tempo restante: ${formatTime(timeRemaining)}`}
-              accessibilityLiveRegion="polite"
-            >
-              {formatTime(timeRemaining)}
+            <Text style={styles.hint}>
+              {reps === 0
+                ? `Contar é opcional: sem contar, valem as ${workout.repsPerSet} reps da meta.`
+                : 'Conclua quando terminar, mesmo abaixo ou acima da meta.'}
             </Text>
-            {phase === 'resting' && (
-              <Button
-                title="Pular descanso"
-                variant="ghost"
-                onPress={handleSkipRest}
-                style={styles.skipButton}
-                accessibilityLabel="Pular descanso e ir para próxima série"
-              />
-            )}
-          </View>
+          </>
+        ) : (
+          <Text
+            style={[styles.timerNumber, { color: phaseColor }]}
+            accessibilityRole="timer"
+            accessibilityLabel={`Tempo restante: ${formatTime(state.remainingMs)}`}
+          >
+            {formatTime(state.remainingMs)}
+          </Text>
         )}
       </View>
 
-      {/* Controles de pausa/play */}
+      {/* Controles */}
       <View style={styles.controlsSection}>
-        <Button
-          title={isPaused ? 'Continuar' : 'Pausar'}
-          variant="large"
-          onPress={handlePauseResume}
-          style={styles.playPauseButton}
-          accessibilityLabel={isPaused ? 'Continuar treino' : 'Pausar treino'}
-        />
+        {phase === 'working' ? (
+          <Button title="Concluir série" variant="large" onPress={completeSet} />
+        ) : phase !== 'completed' && (
+          <Button
+            title={notStarted ? 'Começar' : isPaused ? 'Continuar' : 'Pausar'}
+            variant="large"
+            onPress={isPaused ? start : pause}
+          />
+        )}
+        {phase === 'resting' && !isPaused && (
+          <Button title="Pular descanso" variant="ghost" onPress={skipRest} />
+        )}
       </View>
 
-      {/* Info do treino */}
-      <View style={styles.infoSection}>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Descanso</Text>
-          <Text style={styles.infoValue}>{workout.restSeconds}s</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Preparação</Text>
-          <Text style={styles.infoValue}>{workout.prepSeconds}s</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Target por série</Text>
-          <Text style={styles.infoValue}>{workout.repsPerSet} reps</Text>
-        </View>
-      </View>
+      <ConfirmModal
+        visible={confirm !== null}
+        title={confirm === 'restart' ? 'Reiniciar treino' : 'Parar treino'}
+        message="O progresso deste treino será perdido."
+        confirmText={confirm === 'restart' ? 'Reiniciar' : 'Parar'}
+        cancelText="Voltar ao treino"
+        destructive
+        onConfirm={handleConfirm}
+        onCancel={() => setConfirm(null)}
+      />
     </SafeAreaView>
+  );
+}
+
+interface CounterButtonProps {
+  label: string;
+  symbol: string;
+  disabled: boolean;
+  onPress: () => void;
+}
+
+function CounterButton({ label, symbol, disabled, onPress }: CounterButtonProps) {
+  return (
+    <TouchableOpacity
+      style={styles.counterButton}
+      onPress={onPress}
+      activeOpacity={0.7}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+    >
+      <Text style={[styles.counterButtonText, disabled && styles.counterButtonTextDisabled]}>{symbol}</Text>
+    </TouchableOpacity>
   );
 }
 
@@ -452,22 +296,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.xl,
   },
-  counterSection: {
-    alignItems: 'center',
-    gap: Spacing.lg,
-    width: '100%',
-  },
-  counterLabel: {
-    fontSize: FontSize.sm,
-    fontWeight: FontWeight.medium,
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
   counterDisplay: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xl,
+    gap: Spacing.sm,
+    width: '100%',
   },
   counterButton: {
     width: 64,
@@ -488,63 +321,33 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   counterNumber: {
+    flex: 1,
     fontSize: FontSize.xxxl,
     fontWeight: FontWeight.bold,
     color: Colors.textPrimary,
-    minWidth: 120,
     textAlign: 'center',
   },
   counterNumberComplete: {
     color: Colors.success,
   },
-  completeButton: {
-    marginTop: Spacing.md,
+  cardLabel: {
+    fontSize: FontSize.lg,
+    fontWeight: FontWeight.semibold,
   },
-  timerSection: {
-    alignItems: 'center',
-    gap: Spacing.lg,
-  },
-  timerLabel: {
+  hint: {
     fontSize: FontSize.sm,
-    fontWeight: FontWeight.medium,
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    textAlign: 'center',
   },
   timerNumber: {
-    fontSize: FontSize.xxxxl,
+    fontSize: FontSize.massive,
     fontWeight: FontWeight.bold,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-  },
-  skipButton: {
-    marginTop: Spacing.md,
+    fontFamily: Platform.OS === 'ios' ? 'SF Pro Rounded' : 'Roboto',
+    textAlign: 'center',
   },
   controlsSection: {
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.lg,
-  },
-  playPauseButton: {
-    marginBottom: Spacing.md,
-  },
-  infoSection: {
-    paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.xl,
     gap: Spacing.sm,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  infoLabel: {
-    fontSize: FontSize.md,
-    color: Colors.textSecondary,
-  },
-  infoValue: {
-    fontSize: FontSize.md,
-    fontWeight: FontWeight.semibold,
-    color: Colors.textPrimary,
   },
 });

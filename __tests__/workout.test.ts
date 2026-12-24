@@ -8,6 +8,7 @@ describe('validateWorkout', () => {
   const validWorkout: Workout = {
     id: 'test',
     name: 'Valid Workout',
+    exerciseType: 'pushup',
     sets: 10,
     repsPerSet: 10,
     top: 2,

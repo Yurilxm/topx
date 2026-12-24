@@ -9,6 +9,7 @@ describe('generateTimeline', () => {
   const defaultWorkout: Workout = {
     id: 'test',
     name: 'Test Workout',
+    exerciseType: 'pushup',
     sets: 2,
     repsPerSet: 3,
     top: 2,
@@ -100,6 +101,7 @@ describe('computeTimerState', () => {
   const defaultWorkout: Workout = {
     id: 'test',
     name: 'Test Workout',
+    exerciseType: 'pushup',
     sets: 2,
     repsPerSet: 3,
     top: 2,
@@ -184,6 +186,7 @@ describe('Edge cases', () => {
     const workout: Workout = {
       id: 'test',
       name: 'Single Set',
+      exerciseType: 'pushup',
       sets: 1,
       repsPerSet: 1,
       top: 1,
@@ -204,6 +207,7 @@ describe('Edge cases', () => {
     const workout: Workout = {
       id: 'test',
       name: 'No Rest',
+      exerciseType: 'pushup',
       sets: 2,
       repsPerSet: 2,
       top: 2,
@@ -222,6 +226,7 @@ describe('Edge cases', () => {
     const workout: Workout = {
       id: 'test',
       name: 'No Prep',
+      exerciseType: 'pushup',
       sets: 1,
       repsPerSet: 2,
       top: 2,

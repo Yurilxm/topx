@@ -27,6 +27,13 @@ jest.mock('expo-font', () => ({
 
 // Mock do expo-audio
 jest.mock('expo-audio', () => ({
+  setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+  createAudioPlayer: jest.fn(() => ({
+    play: jest.fn(),
+    pause: jest.fn(),
+    remove: jest.fn(),
+    seekTo: jest.fn().mockResolvedValue(undefined),
+  })),
   Audio: {
     Sound: jest.fn().mockImplementation(() => ({
       loadAsync: jest.fn().mockResolvedValue(undefined),
@@ -60,7 +67,7 @@ jest.mock('expo-haptics', () => ({
 
 // Mock do expo-keep-awake
 jest.mock('expo-keep-awake', () => ({
-  activateKeepAwake: jest.fn(),
+  activateKeepAwakeAsync: jest.fn().mockResolvedValue(undefined),
   deactivateKeepAwake: jest.fn(),
 }));
 
@@ -69,12 +76,19 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 
 // Mock do expo-router
 jest.mock('expo-router', () => ({
+  router: {
+    push: jest.fn(),
+    replace: jest.fn(),
+    back: jest.fn(),
+    dismissTo: jest.fn(),
+  },
+  useFocusEffect: (effect) => require('react').useEffect(effect, [effect]),
   useRouter: () => ({
     push: jest.fn(),
     replace: jest.fn(),
     back: jest.fn(),
   }),
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: jest.fn(() => ({})),
   Link: ({ children }) => children,
   Stack: ({ children }) => children,
 }));
@@ -101,3 +115,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   multiSet: jest.fn(),
   multiRemove: jest.fn(),
 }), { virtual: true });
+
+// Mock do expo-secure-store: vazio, então valem as configurações padrão
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn().mockResolvedValue(null),
+  setItemAsync: jest.fn().mockResolvedValue(undefined),
+}));
