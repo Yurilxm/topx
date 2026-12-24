@@ -3,7 +3,7 @@
  */
 
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, BackHandler } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
@@ -73,16 +73,37 @@ describe('Editor', () => {
     await press(screen.getByText('Top 5'));
     await press(screen.getByText('Séries livres'));
     await press(screen.getByText('Criar e começar'));
-    await waitFor(() => expect(router.back).toHaveBeenCalled());
-    expect(savedWorkouts()[0]).toMatchObject({ exerciseType: 'manual-reps', top: 0, sets: 3 });
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const [created] = savedWorkouts();
+    expect(created).toMatchObject({ exerciseType: 'manual-reps', top: 0, sets: 3 });
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/(auth)/workout-manual', params: { workoutId: created.id, start: '1' } });
   });
 
   it('salva a flexão com o Top escolhido', async () => {
     await renderScreen(<EditorScreen />);
     await press(screen.getByText('Top 3'));
     await press(screen.getByText('Criar e começar'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    const [created] = savedWorkouts();
+    expect(created).toMatchObject({ exerciseType: 'pushup', top: 3, sets: 20, repsPerSet: 10 });
+    expect(router.replace).toHaveBeenCalledWith({ pathname: '/(auth)/workout', params: { workoutId: created.id, start: '1' } });
+  });
+
+  it('salvar uma edição volta para a lista sem iniciar', async () => {
+    setParams({ workoutId: PUSHUP.id });
+    await renderScreen(<EditorScreen />);
+    await waitFor(() => expect(preview().getByText(/Top 4/)).toBeTruthy());
+    await press(screen.getByText('Salvar alterações'));
     await waitFor(() => expect(router.back).toHaveBeenCalled());
-    expect(savedWorkouts()[0]).toMatchObject({ exerciseType: 'pushup', top: 3, sets: 20, repsPerSet: 10 });
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('aceita 100 digitado e limita o que passar disso', async () => {
+    await renderScreen(<EditorScreen />);
+    await act(async () => { await fireEvent.changeText(screen.getByTestId('reps-input'), '100'); });
+    expect(preview().getByText(/20 séries × 100 rep/)).toBeTruthy();
+    await act(async () => { await fireEvent.changeText(screen.getByTestId('reps-input'), '500'); });
+    expect(preview().getByText(/20 séries × 100 rep/)).toBeTruthy();
   });
 
   it('abre um treino salvo no modo dele', async () => {
@@ -106,7 +127,7 @@ describe('Editor', () => {
     jest.mocked(AsyncStorage.setItem).mockRejectedValue(new Error('cheio'));
     await press(screen.getByText('Criar e começar'));
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Erro', 'Não foi possível salvar o treino'));
-    expect(router.back).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
     jest.mocked(console.warn).mockRestore();
   });
 });
@@ -124,14 +145,18 @@ describe('Lista', () => {
 
 describe('Resumo', () => {
   it('séries livres mostram o que foi medido, sem Top', async () => {
-    setParams({ workoutId: SERIES.id, durationMs: '95000', totalReps: '15' });
+    setParams({ workoutId: SERIES.id, durationMs: '95000', repsBySet: '10,15' });
     await renderScreen(<SummaryScreen />);
     await waitFor(() => expect(screen.getByText('1 min 35s')).toBeTruthy());
-    expect(screen.getByText('15')).toBeTruthy();
+    expect(screen.getByText('25')).toBeTruthy();
+    expect(within(screen.getByTestId('set-row-1')).getByText('10 reps')).toBeTruthy();
+    expect(within(screen.getByTestId('set-row-2')).getByText('15 reps')).toBeTruthy();
+    expect(within(screen.getByTestId('set-row-2')).getByText('+7 além da meta')).toBeTruthy();
+    expect(screen.getByText('Planejado: 8 por série')).toBeTruthy();
     expect(screen.getByText('Séries livres')).toBeTruthy();
     expect(screen.queryByText(/Top/)).toBeNull();
     await waitFor(() => expect(history()).toHaveLength(1));
-    expect(history()[0]).toMatchObject({ workoutId: 'barra', duration: 95000, reps: 15 });
+    expect(history()[0]).toMatchObject({ workoutId: 'barra', duration: 95000, sets: 2, reps: 25 });
   });
 
   it('flexão continua mostrando o Top e a duração do plano', async () => {
@@ -140,6 +165,29 @@ describe('Resumo', () => {
     await waitFor(() => expect(screen.getByText('Top 4')).toBeTruthy());
     // 10 + 4×(12×4) + 3×45 = 337 s
     expect(screen.getByText('5 min 37s')).toBeTruthy();
+    expect(screen.getAllByText('12 reps')).toHaveLength(4);
+    expect(screen.getAllByText('na meta')).toHaveLength(4);
+  });
+
+  it('mostra séries abaixo da meta e ignora parâmetro inválido', async () => {
+    setParams({ workoutId: SERIES.id, repsBySet: '5,8' });
+    const view = await renderScreen(<SummaryScreen />);
+    await waitFor(() => expect(screen.getByText('3 abaixo da meta')).toBeTruthy());
+    await view.unmount();
+
+    setParams({ workoutId: SERIES.id, repsBySet: '5,abc' });
+    await renderScreen(<SummaryScreen />);
+    await waitFor(() => expect(screen.getAllByText('8 reps')).toHaveLength(2));
+  });
+
+  it('voltar do Android vai para a lista, não para o treino concluído', async () => {
+    const back = jest.spyOn(BackHandler, 'addEventListener');
+    setParams({ workoutId: PUSHUP.id });
+    await renderScreen(<SummaryScreen />);
+    await waitFor(() => expect(screen.getByText('Top 4')).toBeTruthy());
+    expect(back.mock.calls.at(-1)![1]({} as never)).toBe(true);
+    expect(router.dismissTo).toHaveBeenCalledWith('/(tabs)');
+    back.mockRestore();
   });
 
   it('avisa quando o histórico não pôde ser salvo', async () => {

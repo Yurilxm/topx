@@ -25,7 +25,7 @@ Status: ✅ corrigido · 🟡 aberto, com recomendação · ⚪ aceito como est�
 |---|---|---|
 | Lint | 0 erros, 37 avisos (2 erros com o `node_modules` defasado) | 0 erros, 18 avisos |
 | Tipos (`tsc`) | 18 erros | 0 |
-| Testes | 148 passam; 11 do Detox falham por entrarem no Jest | 202 passam |
+| Testes | 148 passam; 11 do Detox falham por entrarem no Jest | 220 passam |
 | APK release | compila | compila |
 
 O `node_modules` estava defasado em relação ao `package-lock.json` (React Native 0.88.1 em vez de 0.88.2, sem Detox). Foi refeito com `npm ci`.
@@ -67,15 +67,17 @@ O `node_modules` estava defasado em relação ao `package-lock.json` (React Nati
 
 **B13 ✅ Pequenos:** lista esvaziada pelo usuário voltava com o treino padrão; puxar a lista não atualizava; cópias de cópias passavam do limite de 50 letras e não salvavam mais; repetir um treino já excluído abria e fechava a tela sem explicação; a leitura de tela dizia "sensor de proximidade", que não existe.
 
-### Abertos no modo Flexão
+### Modo Flexão (segunda rodada)
 
-O pedido era manter esse fluxo intacto. O motor e o timer não foram alterados; na tela mudaram só o encaminhamento para séries livres, um tipo e a duração exibida (B8). Estes pontos ficam para sua decisão:
+O motor (`timerEngine`, `computeTimerState`, `timeline`) continua sem alterações.
 
-- **F1 🟡** O ajuste "Manter tela acordada" é ignorado: a tela fica sempre acesa durante o treino.
-- **F2 🟡** Com "Início automático" ligado, não dá para pausar a preparação: ela recomeça na hora (`useTimer.ts`).
-- **F3 🟡** O botão voltar do Android sai do treino sem confirmar. O "X" da tela confirma.
-- **F4 🟡** Parar o treino empilha uma segunda tela inicial. Trocar `router.replace` por `router.dismissTo` resolve.
+- **F1 ✅** O ajuste "Manter tela acordada" era ignorado. Agora vale nos dois modos, e só com o treino rodando.
+- **F2 ✅** Com "Início automático", pausar a preparação não funcionava: ela recomeçava na hora. O início automático agora acontece uma vez só.
+- **F3 ✅** O botão voltar do Android saía do treino sem perguntar. Agora pede confirmação com o treino em andamento, inclusive pausado. Antes de começar, sai direto.
+- **F4 ✅** Parar o treino empilhava uma segunda tela inicial. Agora volta à que já estava aberta.
 - **F5 🟡** Não há botão para Top 1: o editor oferece de 2 a 5, embora a validação aceite de 1 a 10.
+- **F6 ✅** Voltar a partir do resumo reabria a tela do treino concluído, de onde dava para gravar o mesmo treino de novo no histórico. Agora vai para a lista.
+- **F7 ✅** Se o treino acabasse com a pergunta "Parar treino" aberta, ela cobria o resumo.
 
 ## 4. Ícone e splash
 
@@ -104,28 +106,32 @@ As imagens que você pode substituir estão na seção "Ícone e splash" do READ
 
 ## 6. Melhorias
 
-- **M1 🟡** O botão "Criar e começar" cria e volta para a lista, sem começar. Decidir entre mudar o texto ou o comportamento.
+- **M1 ✅** "Criar e começar" só voltava para a lista. Agora abre o treino com a preparação rodando.
 - **M2 🟡** Os bipes usam `doNotMix`, que pode pausar a música de outro app. `duckOthers` só baixaria o volume.
+- **M4 ✅** Em séries livres, as repetições podem ser digitadas (0 a 999), além de − e +. No editor, séries e reps já podiam ser digitadas e agora vão até 100, o mesmo limite da validação.
+- **M5 ✅** O resumo lista as repetições de cada série e a diferença para o planejado. Na flexão, cada série completa vale o plano, porque o ritmo é do timer.
+- **M7 ✅** Nos Ajustes, tocar na linha não fazia nada, só na chave. Agora a linha inteira alterna.
+- **M6 🟡** O detalhe por série aparece só no resumo; o histórico guarda os totais.
 - **M3 🟡** O README citava um arquivo `LICENSE` que não existe; a menção foi retirada. Criar o arquivo se quiser licenciar o projeto.
 
 ## 7. Testes
 
-Novos (54):
+Novos (72):
 
 | Arquivo | Cobre |
 |---|---|
 | `editorForm` | Troca de modo sem levar valores; Top válido ao voltar; duração |
 | `seriesSession` | Fases, pausa, contagem, descanso zero, toque repetido, avisos |
 | `dataSafety` | Dados antigos, falha de leitura, JSON ilegível, gravações simultâneas |
-| `modeScreens` | Editor, lista, resumo e histórico nos dois modos |
-| `workoutScreens` | Treino completo de séries livres e regressão do Top |
+| `modeScreens` | Editor, criar e começar, lista, resumo por série e histórico nos dois modos |
+| `workoutScreens` | Treino completo de séries livres, digitação de reps, tela acordada, início automático, botão voltar, parada e regressão do Top |
+| `settingsScreen` | Alternar um ajuste e resetar os dados |
 | `branding` | Arte única, fundo igual e camadas transparentes |
 
-Os defeitos B4 e B5 e a série encerrada pelo tempo foram reintroduzidos de propósito, um a um, e os testes falharam como esperado.
+Os defeitos B4 e B5 e a série encerrada pelo tempo foram reintroduzidos de propósito, um a um, e os testes falharam como esperado. O mesmo foi feito com F1 a F4, M1 e M5.
 
-Conferido também no emulador (Android 17), com o APK release: ícone, splash, troca de modo no editor, um treino completo de séries livres até o histórico e a primeira série da flexão. No moto g17 ainda não foi testado.
+Conferido também no emulador (Android 17), com o APK release: ícone, splash, troca de modo no editor, um treino completo de séries livres até o histórico e a primeira série da flexão. Na segunda rodada: criar e começar, digitação com o teclado aberto, relatório por série, botão voltar, pausa com início automático e tela acordada ligada e desligada. No moto g17 ainda não foi testado.
 
 Lacunas:
 - **T1 🟡** O Detox não roda: falta a configuração nativa, e parte dos `testID` usados não existe.
 - **T2 🟡** Som e vibração são simulados nos testes; só dá para conferir no aparelho.
-- **T3 🟡** A tela de Ajustes não tem teste próprio.

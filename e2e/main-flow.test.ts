@@ -87,7 +87,7 @@ describe('TopX - Main Flows', () => {
     });
 
     it('should start workout when Começar is pressed', async () => {
-      await element(by.text('Começar')).tap();
+      // 'Criar e começar' já iniciou a preparação
 
       // Should show timer running
       await expect(element(by.text('Pausar'))).toBeVisible();
@@ -95,7 +95,7 @@ describe('TopX - Main Flows', () => {
     });
 
     it('should pause when Pausar is pressed', async () => {
-      await element(by.text('Começar')).tap();
+      // 'Criar e começar' já iniciou a preparação
       await element(by.text('Pausar')).tap();
 
       await expect(element(by.text('Continuar'))).toBeVisible();
@@ -104,7 +104,7 @@ describe('TopX - Main Flows', () => {
     it('should complete workout and show summary', async () => {
       // This would require waiting for the full workout to complete
       // For now just test the flow exists
-      await element(by.text('Começar')).tap();
+      // 'Criar e começar' já iniciou a preparação
       await expect(element(by.text('Pausar'))).toBeVisible();
     });
   });

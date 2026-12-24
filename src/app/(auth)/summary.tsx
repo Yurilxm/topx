@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useGetWorkout } from '../../context/WorkoutContext';
+import { useBackHandler } from '../../hooks/useBackHandler';
 import { useHistory } from '../../hooks/useHistory';
 import { calculateTotalDuration, Workout } from '../../types/workout';
 import { EXERCISE_MODES } from '../../constants/modes';
@@ -27,20 +28,32 @@ interface SessionData {
   completedAt: number;
   duration: number;
   totalReps: number;
+  repsBySet: number[];
 }
 
-/** Valor medido pela tela de treino; inválido ou ausente vira undefined. */
+/** Duração medida pela tela de treino; inválida ou ausente vira undefined. */
 function parseMeasured(value?: string): number | undefined {
   const parsed = Number(value);
   return value && Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
+/** Repetições de cada série ("10,15,8"); qualquer valor inválido descarta a lista. */
+function parseRepsBySet(value?: string): number[] | undefined {
+  if (!value || !/^\d{1,3}(,\d{1,3})*$/.test(value)) return undefined;
+  return value.split(',').map(Number);
+}
+
+const goHome = () => router.dismissTo('/(tabs)');
+
 export default function SummaryScreen() {
   // Séries livres informam o que foi feito; no Top tudo sai da configuração
-  const params = useLocalSearchParams<{ workoutId?: string; durationMs?: string; totalReps?: string }>();
+  const params = useLocalSearchParams<{ workoutId?: string; durationMs?: string; repsBySet?: string }>();
   const { workoutId } = params;
   const measuredDuration = parseMeasured(params.durationMs);
-  const measuredReps = parseMeasured(params.totalReps);
+  const measuredReps = useMemo(() => parseRepsBySet(params.repsBySet), [params.repsBySet]);
+
+  // Sem isto, voltar reabriria a tela do treino já concluído
+  useBackHandler(true, goHome);
   const getWorkout = useGetWorkout();
   const { addSession } = useHistory();
 
@@ -55,11 +68,14 @@ export default function SummaryScreen() {
   // Dados da sessão
   const session = useMemo((): SessionData | null => {
     if (!workout) return null;
+    // No Top o ritmo dita as repetições: cada série completa cumpre o plano
+    const repsBySet = measuredReps ?? Array.from({ length: workout.sets }, () => workout.repsPerSet);
     return {
       workout,
       completedAt,
       duration: measuredDuration ?? calculateTotalDuration(workout) * 1000,
-      totalReps: measuredReps ?? workout.sets * workout.repsPerSet,
+      totalReps: repsBySet.reduce((sum, reps) => sum + reps, 0),
+      repsBySet,
     };
   }, [workout, completedAt, measuredDuration, measuredReps]);
 
@@ -80,7 +96,7 @@ export default function SummaryScreen() {
       name: workout.name,
       date: session.completedAt,
       duration: session.duration,
-      sets: session.workout.sets,
+      sets: session.repsBySet.length,
       reps: session.totalReps,
     }).catch((error) => {
       console.warn('Erro ao salvar no histórico:', error);
@@ -105,7 +121,7 @@ export default function SummaryScreen() {
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.closeButton}
-            onPress={() => router.dismissTo('/(tabs)')}
+            onPress={goHome}
             activeOpacity={0.7}
             accessibilityLabel="Fechar"
             accessibilityHint="Toque duas vezes para voltar à lista de treinos"
@@ -136,10 +152,10 @@ export default function SummaryScreen() {
           />
           <StatCard
             label="Séries completadas"
-            value={`${session.workout.sets} / ${session.workout.sets}`}
+            value={`${session.repsBySet.length} / ${session.workout.sets}`}
             icon="list"
             color="#4ECDC4"
-            accessibilityLabel={`Séries completadas: ${session.workout.sets} de ${session.workout.sets}`}
+            accessibilityLabel={`Séries completadas: ${session.repsBySet.length} de ${session.workout.sets}`}
           />
           <StatCard
             label="Total de reps"
@@ -179,6 +195,15 @@ export default function SummaryScreen() {
           </View>
         </View>
 
+        {/* Série a série */}
+        <View style={styles.detailsCard}>
+          <Text style={styles.detailsTitle}>Repetições por série</Text>
+          <Text style={styles.detailLabelLeft}>Planejado: {session.workout.repsPerSet} por série</Text>
+          {session.repsBySet.map((reps, index) => (
+            <SetRow key={index} number={index + 1} reps={reps} planned={session.workout.repsPerSet} />
+          ))}
+        </View>
+
         {/* Data/hora */}
         <View style={styles.metaCard} accessibilityLabel={`Concluído em ${dateStr} às ${timeStr}`}>
           <View style={styles.metaRow}>
@@ -196,7 +221,7 @@ export default function SummaryScreen() {
           <Button
             title="Novo treino"
             variant="large"
-            onPress={() => router.dismissTo('/(tabs)')}
+            onPress={goHome}
             style={styles.mainAction}
             accessibilityLabel="Criar novo treino"
             accessibilityHint="Toque duas vezes para criar um novo treino"
@@ -212,6 +237,33 @@ export default function SummaryScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function SetRow({ number, reps, planned }: { number: number; reps: number; planned: number }) {
+  const difference = reps - planned;
+  const comparison = difference === 0
+    ? 'na meta'
+    : difference > 0 ? `+${difference} além da meta` : `${-difference} abaixo da meta`;
+  return (
+    <View
+      style={styles.setRow}
+      accessible
+      accessibilityLabel={`Série ${number}: ${reps} repetições, ${comparison}`}
+      testID={`set-row-${number}`}
+    >
+      <Text style={styles.setName}>Série {number}</Text>
+      <Text
+        style={[
+          styles.setComparison,
+          difference > 0 && styles.setAbove,
+          difference < 0 && styles.setBelow,
+        ]}
+      >
+        {comparison}
+      </Text>
+      <Text style={styles.setReps}>{reps} reps</Text>
+    </View>
   );
 }
 
@@ -341,6 +393,41 @@ const styles = StyleSheet.create({
     fontSize: FontSize.lg,
     fontWeight: FontWeight.bold,
     color: Colors.textPrimary,
+  },
+  detailLabelLeft: {
+    fontSize: FontSize.sm,
+    color: Colors.textSecondary,
+  },
+  setRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  setName: {
+    fontSize: FontSize.md,
+    color: Colors.textSecondary,
+  },
+  setComparison: {
+    flex: 1,
+    fontSize: FontSize.sm,
+    color: Colors.textMuted,
+    textAlign: 'right',
+  },
+  setAbove: {
+    color: Colors.success,
+  },
+  setBelow: {
+    color: Colors.warning,
+  },
+  setReps: {
+    minWidth: 76,
+    fontSize: FontSize.md,
+    fontWeight: FontWeight.bold,
+    color: Colors.textPrimary,
+    textAlign: 'right',
   },
   metaCard: {
     backgroundColor: Colors.backgroundSecondary,

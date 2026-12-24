@@ -5,7 +5,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  BackHandler,
+  KeyboardAvoidingView,
   Platform,
   StyleSheet,
   Text,
@@ -19,7 +19,9 @@ import { useGetWorkout, useWorkouts } from '../../context/WorkoutContext';
 import { Workout } from '../../types/workout';
 import { Button } from '../../components/Button';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { RepCounter } from '../../components/RepCounter';
 import { Colors, Spacing, BorderRadius, FontSize, FontWeight, PhaseConfig } from '../../constants/theme';
+import { useBackHandler } from '../../hooks/useBackHandler';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
 import { useSeriesSession } from '../../hooks/useSeriesSession';
 import { useSettings } from '../../hooks/useSettings';
@@ -28,7 +30,7 @@ import { getWorkoutRoute } from '../../utils/workoutRoute';
 import { MAX_REPS, SeriesState } from '../../utils/seriesSession';
 
 export default function WorkoutManualScreen() {
-  const { workoutId } = useLocalSearchParams<{ workoutId?: string }>();
+  const { workoutId, start } = useLocalSearchParams<{ workoutId?: string; start?: string }>();
   const { isLoading } = useWorkouts();
   const getWorkout = useGetWorkout();
   const workout = workoutId ? getWorkout(workoutId) : undefined;
@@ -44,10 +46,10 @@ export default function WorkoutManualScreen() {
   }, [isLoading, isSeries, workout]);
 
   // A key garante uma sessão nova se a rota receber outro treino
-  return workout && isSeries ? <SeriesSession key={workout.id} workout={workout} /> : null;
+  return workout && isSeries ? <SeriesSession key={workout.id} workout={workout} startNow={start === '1'} /> : null;
 }
 
-function SeriesSession({ workout }: { workout: Workout }) {
+function SeriesSession({ workout, startNow }: { workout: Workout; startNow: boolean }) {
   const { keepAwake } = useSettings();
   const [confirm, setConfirm] = useState<'stop' | 'restart' | null>(null);
 
@@ -57,25 +59,24 @@ function SeriesSession({ workout }: { workout: Workout }) {
       params: {
         workoutId: workout.id,
         durationMs: String(Math.round(final.elapsedMs)),
-        totalReps: String(final.totalReps),
+        repsBySet: final.repsBySet.join(','),
       },
     });
   }, [workout.id]);
 
-  const { state, start, pause, addReps, completeSet, skipRest, restart } = useSeriesSession(workout, handleComplete);
+  const { state, start, pause, addReps, setReps, completeSet, skipRest, restart } = useSeriesSession({
+    plan: workout,
+    startNow,
+    onComplete: handleComplete,
+  });
   const { phase, reps, completedSets, isPaused } = state;
   const notStarted = phase === 'preparing' && isPaused && state.elapsedMs === 0;
 
   useKeepAwake(keepAwake && !isPaused);
 
-  // O botão voltar do Android também pede confirmação
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setConfirm('stop');
-      return true;
-    });
-    return () => subscription.remove();
-  }, []);
+  // Antes de começar, voltar sai direto
+  const askToStop = useCallback(() => setConfirm('stop'), []);
+  useBackHandler(!notStarted && phase !== 'completed', askToStop);
 
   const handleConfirm = () => {
     setConfirm(null);
@@ -89,103 +90,92 @@ function SeriesSession({ workout }: { workout: Workout }) {
 
   const phaseColor = PhaseConfig[phase].color;
   const phaseLabel = phase === 'working' ? 'Sua vez' : PhaseConfig[phase].label;
-  const goalReached = reps >= workout.repsPerSet;
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => setConfirm('stop')}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Parar treino"
-        >
-          <Ionicons name="close" size={28} color={Colors.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.workoutName} numberOfLines={1}>{workout.name}</Text>
-          <Text style={styles.phaseLabel} accessibilityLiveRegion="polite">
-            Série {state.currentSet} de {workout.sets}
-          </Text>
-        </View>
-        <TouchableOpacity
-          style={styles.resetButton}
-          onPress={() => setConfirm('restart')}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Reiniciar treino"
-        >
-          <Ionicons name="refresh" size={24} color={Colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Progresso */}
-      <View style={styles.progressSection}>
-        <View style={styles.progressBarContainer}>
-          <View
-            style={[
-              styles.progressBarFill,
-              { width: `${(completedSets / workout.sets) * 100}%`, backgroundColor: phaseColor },
-            ]}
-          />
-        </View>
-        <Text style={styles.progressText}>
-          {completedSets} de {workout.sets} séries concluídas
-        </Text>
-      </View>
-
-      {/* Contador da série ou cronômetro */}
-      <View style={styles.mainCard}>
-        <Text style={[styles.cardLabel, { color: phaseColor }]}>{phaseLabel}</Text>
-        {phase === 'working' ? (
-          <>
-            <View style={styles.counterDisplay}>
-              <CounterButton label="Diminuir repetições" symbol="−" disabled={reps <= 0} onPress={() => addReps(-1)} />
-              <Text
-                style={[styles.counterNumber, goalReached && styles.counterNumberComplete]}
-                adjustsFontSizeToFit
-                numberOfLines={1}
-                accessibilityLabel={`${reps} de ${workout.repsPerSet} repetições`}
-                testID="reps-counter"
-              >
-                {reps} / {workout.repsPerSet}
-              </Text>
-              <CounterButton label="Aumentar repetições" symbol="+" disabled={reps >= MAX_REPS} onPress={() => addReps(1)} />
-            </View>
-            <Text style={styles.hint}>
-              {reps === 0
-                ? `Contar é opcional: sem contar, valem as ${workout.repsPerSet} reps da meta.`
-                : 'Conclua quando terminar, mesmo abaixo ou acima da meta.'}
-            </Text>
-          </>
-        ) : (
-          <Text
-            style={[styles.timerNumber, { color: phaseColor }]}
-            accessibilityRole="timer"
-            accessibilityLabel={`Tempo restante: ${formatTime(state.remainingMs)}`}
+      <KeyboardAvoidingView style={styles.container} behavior="padding">
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={askToStop}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Parar treino"
           >
-            {formatTime(state.remainingMs)}
-          </Text>
-        )}
-      </View>
+            <Ionicons name="close" size={28} color={Colors.textPrimary} />
+          </TouchableOpacity>
+          <View style={styles.headerCenter}>
+            <Text style={styles.workoutName} numberOfLines={1}>{workout.name}</Text>
+            <Text style={styles.phaseLabel} accessibilityLiveRegion="polite">
+              Série {state.currentSet} de {workout.sets}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.resetButton}
+            onPress={() => setConfirm('restart')}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Reiniciar treino"
+          >
+            <Ionicons name="refresh" size={24} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
 
-      {/* Controles */}
-      <View style={styles.controlsSection}>
-        {phase === 'working' ? (
-          <Button title="Concluir série" variant="large" onPress={completeSet} />
-        ) : phase !== 'completed' && (
-          <Button
-            title={notStarted ? 'Começar' : isPaused ? 'Continuar' : 'Pausar'}
-            variant="large"
-            onPress={isPaused ? start : pause}
-          />
-        )}
-        {phase === 'resting' && !isPaused && (
-          <Button title="Pular descanso" variant="ghost" onPress={skipRest} />
-        )}
-      </View>
+        {/* Progresso */}
+        <View style={styles.progressSection}>
+          <View style={styles.progressBarContainer}>
+            <View
+              style={[
+                styles.progressBarFill,
+                { width: `${(completedSets / workout.sets) * 100}%`, backgroundColor: phaseColor },
+              ]}
+            />
+          </View>
+          <Text style={styles.progressText}>
+            {completedSets} de {workout.sets} séries concluídas
+          </Text>
+        </View>
+
+        {/* Contador da série ou cronômetro */}
+        <View style={styles.mainCard}>
+          <Text style={[styles.cardLabel, { color: phaseColor }]}>{phaseLabel}</Text>
+          {phase === 'working' ? (
+            <RepCounter
+              key={state.currentSet}
+              value={reps}
+              goal={workout.repsPerSet}
+              max={MAX_REPS}
+              onAdd={addReps}
+              onChange={setReps}
+            />
+          ) : (
+            <Text
+              style={[styles.timerNumber, { color: phaseColor }]}
+              accessibilityRole="timer"
+              accessibilityLabel={`Tempo restante: ${formatTime(state.remainingMs)}`}
+            >
+              {formatTime(state.remainingMs)}
+            </Text>
+          )}
+        </View>
+
+        {/* Controles */}
+        <View style={styles.controlsSection}>
+          {phase === 'working' ? (
+            <Button title="Concluir série" variant="large" onPress={completeSet} />
+          ) : phase !== 'completed' && (
+            <Button
+              title={notStarted ? 'Começar' : isPaused ? 'Continuar' : 'Pausar'}
+              variant="large"
+              onPress={isPaused ? start : pause}
+            />
+          )}
+          {phase === 'resting' && !isPaused && (
+            <Button title="Pular descanso" variant="ghost" onPress={skipRest} />
+          )}
+        </View>
+      </KeyboardAvoidingView>
 
       <ConfirmModal
         visible={confirm !== null}
@@ -198,29 +188,6 @@ function SeriesSession({ workout }: { workout: Workout }) {
         onCancel={() => setConfirm(null)}
       />
     </SafeAreaView>
-  );
-}
-
-interface CounterButtonProps {
-  label: string;
-  symbol: string;
-  disabled: boolean;
-  onPress: () => void;
-}
-
-function CounterButton({ label, symbol, disabled, onPress }: CounterButtonProps) {
-  return (
-    <TouchableOpacity
-      style={styles.counterButton}
-      onPress={onPress}
-      activeOpacity={0.7}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-    >
-      <Text style={[styles.counterButtonText, disabled && styles.counterButtonTextDisabled]}>{symbol}</Text>
-    </TouchableOpacity>
   );
 }
 
@@ -287,57 +254,18 @@ const styles = StyleSheet.create({
   mainCard: {
     flex: 1,
     margin: Spacing.md,
-    padding: Spacing.xl,
+    padding: Spacing.lg,
     backgroundColor: Colors.backgroundSecondary,
     borderRadius: BorderRadius.xl,
     borderWidth: 1,
     borderColor: Colors.border,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: Spacing.xl,
-  },
-  counterDisplay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    width: '100%',
-  },
-  counterButton: {
-    width: 64,
-    height: 64,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.background,
-    borderWidth: 2,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  counterButtonText: {
-    fontSize: FontSize.xxl,
-    fontWeight: FontWeight.bold,
-    color: Colors.textPrimary,
-  },
-  counterButtonTextDisabled: {
-    color: Colors.textSecondary,
-  },
-  counterNumber: {
-    flex: 1,
-    fontSize: FontSize.xxxl,
-    fontWeight: FontWeight.bold,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-  },
-  counterNumberComplete: {
-    color: Colors.success,
+    gap: Spacing.lg,
   },
   cardLabel: {
     fontSize: FontSize.lg,
     fontWeight: FontWeight.semibold,
-  },
-  hint: {
-    fontSize: FontSize.sm,
-    color: Colors.textSecondary,
-    textAlign: 'center',
   },
   timerNumber: {
     fontSize: FontSize.massive,

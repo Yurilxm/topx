@@ -15,7 +15,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTimer } from '../../hooks/useTimer';
+import { useBackHandler } from '../../hooks/useBackHandler';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
+import { useSettings } from '../../hooks/useSettings';
 import { useGetWorkout } from '../../context/WorkoutContext';
 import { calculateTotalDuration, Workout } from '../../types/workout';
 import { Button } from '../../components/Button';
@@ -24,8 +26,10 @@ import { Colors, Spacing, BorderRadius, FontSize, FontWeight, PhaseConfig } from
 import { formatTime, formatDuration } from '../../utils/format';
 
 export default function ActiveWorkoutScreen() {
-  const { workoutId } = useLocalSearchParams<{ workoutId?: string }>();
+  const { workoutId, start: startParam } = useLocalSearchParams<{ workoutId?: string; start?: string }>();
   const getWorkout = useGetWorkout();
+  const { keepAwake } = useSettings();
+  const [showStopConfirm, setShowStopConfirm] = useState(false);
 
   const workout = useMemo(() => {
     if (!workoutId) return null;
@@ -45,6 +49,8 @@ export default function ActiveWorkoutScreen() {
   }, [isManualReps, workoutId, router]);
 
   const handleComplete = useCallback(() => {
+    // Se o treino acabar com a pergunta aberta, ela não pode cobrir o resumo
+    setShowStopConfirm(false);
     router.push({
       pathname: '/(auth)/summary',
       params: { workoutId: workoutId || '' },
@@ -75,10 +81,11 @@ export default function ActiveWorkoutScreen() {
     stop,
   } = useTimer({
     workout: timerWorkout,
+    startNow: startParam === '1',
     onComplete: handleComplete,
   });
 
-  useKeepAwake(isRunning && state.phase !== 'completed');
+  useKeepAwake(keepAwake && isRunning && state.phase !== 'completed');
 
   // Navegar de volta se não houver treino
   useEffect(() => {
@@ -102,18 +109,21 @@ export default function ActiveWorkoutScreen() {
     pause();
   }, [pause]);
 
-  const [showStopConfirm, setShowStopConfirm] = useState(false);
-
   const handleStop = useCallback(() => {
     setShowStopConfirm(true);
   }, []);
+
+  // Antes de começar e depois de concluir, voltar sai direto
+  const inProgress = state.phase !== 'completed' && (isRunning || state.overallProgress > 0);
+  useBackHandler(inProgress, handleStop);
 
   const handleStopConfirm = useCallback(() => {
     stop();
     setShowStopConfirm(false);
     // Delay maior para garantir que a animação do modal termine antes de navegar (evita flash branco)
     setTimeout(() => {
-      router.replace('/(tabs)');
+      // Volta à lista que já está aberta, sem empilhar outra
+      router.dismissTo('/(tabs)');
     }, 300);
   }, [stop, router]);
 

@@ -14,7 +14,7 @@ export interface SeriesState {
   currentSet: number;        // 1-based
   completedSets: number;
   reps: number;              // contadas na série atual
-  totalReps: number;         // das séries concluídas
+  repsBySet: number[];       // feitas em cada série concluída
   remainingMs: number;       // da preparação ou do descanso
   isPaused: boolean;
   elapsedMs: number;         // tempo de treino, sem as pausas
@@ -24,6 +24,7 @@ export interface SeriesState {
 export type SeriesAction =
   | { type: 'start' | 'pause' | 'tick' | 'completeSet' | 'skipRest'; now: number }
   | { type: 'addReps'; delta: number }
+  | { type: 'setReps'; reps: number }
   | { type: 'restart' };
 
 export const MAX_REPS = 999;
@@ -34,7 +35,7 @@ export function createSeriesState(plan: SeriesPlan): SeriesState {
     currentSet: 1,
     completedSets: 0,
     reps: 0,
-    totalReps: 0,
+    repsBySet: [],
     remainingMs: plan.prepSeconds * 1000,
     isPaused: true,
     elapsedMs: 0,
@@ -58,6 +59,10 @@ function openSet(state: SeriesState): SeriesState {
   return { ...state, phase: 'working', currentSet: state.completedSets + 1, reps: 0, remainingMs: 0 };
 }
 
+function clampReps(reps: number): number {
+  return Number.isFinite(reps) ? Math.min(MAX_REPS, Math.max(0, Math.trunc(reps))) : 0;
+}
+
 export function seriesReducer(plan: SeriesPlan, state: SeriesState, action: SeriesAction): SeriesState {
   switch (action.type) {
     case 'start':
@@ -73,9 +78,12 @@ export function seriesReducer(plan: SeriesPlan, state: SeriesState, action: Seri
 
     case 'addReps': {
       if (state.phase !== 'working') return state;
-      const reps = Math.min(MAX_REPS, Math.max(0, state.reps + action.delta));
-      return { ...state, reps };
+      return { ...state, reps: clampReps(state.reps + action.delta) };
     }
+
+    case 'setReps':
+      if (state.phase !== 'working') return state;
+      return { ...state, reps: clampReps(action.reps) };
 
     case 'completeSet': {
       if (state.phase !== 'working') return state;
@@ -84,7 +92,7 @@ export function seriesReducer(plan: SeriesPlan, state: SeriesState, action: Seri
         ...current,
         completedSets: current.completedSets + 1,
         // Quem não usou o contador fez a meta da série
-        totalReps: current.totalReps + (current.reps || plan.repsPerSet),
+        repsBySet: [...current.repsBySet, current.reps || plan.repsPerSet],
         reps: 0,
       };
       if (done.completedSets >= plan.sets) {

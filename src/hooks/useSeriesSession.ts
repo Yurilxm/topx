@@ -26,8 +26,16 @@ const CUE_SOUND: Record<SeriesCue, SoundType> = {
   complete: 'complete',
 };
 
-export function useSeriesSession(plan: SeriesPlan, onComplete: (state: SeriesState) => void) {
+interface UseSeriesSessionOptions {
+  plan: SeriesPlan;
+  /** Começa sozinho, mesmo com o ajuste "Início automático" desligado. */
+  startNow?: boolean;
+  onComplete: (state: SeriesState) => void;
+}
+
+export function useSeriesSession({ plan, startNow = false, onComplete }: UseSeriesSessionOptions) {
   const { sounds, haptics, autoStart } = useSettings();
+  const shouldStart = startNow || autoStart;
   const [state, setState] = useState(() => createSeriesState(plan));
   // O estado vigente fica na ref: toques e ticks no mesmo quadro não se perdem
   const stateRef = useRef(state);
@@ -62,13 +70,13 @@ export function useSeriesSession(plan: SeriesPlan, onComplete: (state: SeriesSta
     return () => clearInterval(id);
   }, [isTicking, dispatch]);
 
-  // "Início automático": só uma vez, para não desfazer uma pausa
+  // Início automático: só uma vez, para não desfazer uma pausa
   const autoStarted = useRef(false);
   useEffect(() => {
-    if (!autoStart || autoStarted.current) return;
+    if (!shouldStart || autoStarted.current) return;
     autoStarted.current = true;
     dispatch({ type: 'start', now: Date.now() });
-  }, [autoStart, dispatch]);
+  }, [shouldStart, dispatch]);
 
   useEffect(() => () => {
     // Ao concluir, a tela fecha na hora e o som final ainda está tocando
@@ -80,6 +88,7 @@ export function useSeriesSession(plan: SeriesPlan, onComplete: (state: SeriesSta
     start: useCallback(() => dispatch({ type: 'start', now: Date.now() }), [dispatch]),
     pause: useCallback(() => dispatch({ type: 'pause', now: Date.now() }), [dispatch]),
     addReps: useCallback((delta: number) => dispatch({ type: 'addReps', delta }), [dispatch]),
+    setReps: useCallback((reps: number) => dispatch({ type: 'setReps', reps }), [dispatch]),
     completeSet: useCallback(() => dispatch({ type: 'completeSet', now: Date.now() }), [dispatch]),
     skipRest: useCallback(() => dispatch({ type: 'skipRest', now: Date.now() }), [dispatch]),
     restart: useCallback(() => dispatch({ type: 'restart' }), [dispatch]),

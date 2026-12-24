@@ -43,7 +43,9 @@ cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8
 - Never feed a `manual-reps` workout to the Top timeline: that was the original bug (sets ended on Top time).
 - `top` is meaningless for `manual-reps` and stored as `NO_TOP` (0). `normalizeWorkoutMode()` enforces this on every read and write, and gives push-ups a valid Top. Any text showing Top must go through `formatWorkoutSummary` or check the mode.
 - The editor keeps one draft of numbers per mode (`utils/editorForm.ts`), so switching modes never carries values over. The number inputs are keyed by mode for the same reason.
-- Summary computes duration and reps from the plan for push-ups; "Séries livres" passes the measured `durationMs` and `totalReps` as route params.
+- Summary computes duration and reps from the plan for push-ups; "Séries livres" passes the measured `durationMs` and `repsBySet` (`"10,15,8"`) as route params. A set finished with the counter at 0 counts as the planned reps.
+- `start: '1'` in the route (`getWorkoutRoute(workout, { startNow: true })`) starts the countdown on mount. Auto-start must fire only once, or it undoes a pause during preparation.
+- Leave a workout with `router.dismissTo('/(tabs)')`; `replace` stacks a second home screen. The push-up screen stays mounted under the summary, so its back handler is active only while the workout is in progress.
 
 ### Persistence
 

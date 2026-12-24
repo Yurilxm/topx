@@ -36,13 +36,32 @@ describe('sessão de séries livres', () => {
 
   it('soma as reps contadas ou, sem contagem, a meta', () => {
     const end = run(PLAN, start, tick(5000), reps(1), reps(1), complete(6000), tick(36000), complete(40000));
-    expect(end).toMatchObject({ phase: 'completed', completedSets: 2, totalReps: 12, elapsedMs: 40000 });
+    expect(end).toMatchObject({ phase: 'completed', completedSets: 2, repsBySet: [2, 10], elapsedMs: 40000 });
   });
 
   it('limita o contador e só conta durante a série', () => {
     expect(run(PLAN, start, reps(1)).reps).toBe(0);
     expect(run(PLAN, start, tick(5000), reps(-1)).reps).toBe(0);
     expect(run(PLAN, start, tick(5000), reps(5000)).reps).toBe(MAX_REPS);
+  });
+
+  it('aceita a quantidade digitada, dentro dos limites', () => {
+    const typed = (value: number) => run(PLAN, start, tick(5000), { type: 'setReps', reps: value }).reps;
+    expect(typed(50)).toBe(50);
+    expect(typed(5000)).toBe(MAX_REPS);
+    expect(typed(-3)).toBe(0);
+    expect(typed(NaN)).toBe(0);
+    expect(run(PLAN, start, { type: 'setReps', reps: 50 }).reps).toBe(0);
+  });
+
+  it('guarda as repetições de cada série, acima e abaixo da meta', () => {
+    const plan = { ...PLAN, sets: 3, restSeconds: 0, prepSeconds: 0 };
+    const set = (value: number): SeriesAction => ({ type: 'setReps', reps: value });
+    expect(run(plan, start, complete(1), set(15), complete(2), set(8), complete(3)).repsBySet).toEqual([10, 15, 8]);
+  });
+
+  it('reiniciar descarta as séries feitas', () => {
+    expect(run(PLAN, start, tick(5000), complete(6000), { type: 'restart' }).repsBySet).toEqual([]);
   });
 
   it('pausa congela o tempo e não entra na duração', () => {
@@ -65,7 +84,7 @@ describe('sessão de séries livres', () => {
 
   it('ignora toque repetido em concluir depois da última série', () => {
     const plan = { ...PLAN, sets: 1 };
-    expect(run(plan, start, tick(5000), complete(6000), complete(6100))).toMatchObject({ completedSets: 1, totalReps: 10 });
+    expect(run(plan, start, tick(5000), complete(6000), complete(6100))).toMatchObject({ completedSets: 1, repsBySet: [10] });
   });
 
   it('relógio que volta não aumenta o tempo restante', () => {

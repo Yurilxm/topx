@@ -218,7 +218,7 @@ function SettingRow({
         styles.settingRow,
         destructive && styles.settingRowDestructive,
       ]}
-      onPress={onPress}
+      onPress={showSwitch ? () => onChange(!value) : onPress}
       activeOpacity={0.7}
       accessibilityRole={showSwitch ? 'switch' : 'button'}
       accessibilityState={showSwitch ? { checked: value } : undefined}

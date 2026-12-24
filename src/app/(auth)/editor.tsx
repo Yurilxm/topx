@@ -25,6 +25,7 @@ import { Colors, Spacing, BorderRadius, FontSize, FontWeight } from '../../const
 import { EXERCISE_MODES } from '../../constants/modes';
 import { createEditorForm, editorFormToData, setEditorNumber, WorkoutNumbers } from '../../utils/editorForm';
 import { formatDuration, formatWorkoutSummary } from '../../utils/format';
+import { getWorkoutRoute } from '../../utils/workoutRoute';
 
 const TOP_PRESETS = [
   { label: 'Top 2', value: 2, color: '#4ECDC4' },
@@ -86,14 +87,19 @@ export default function WorkoutEditorScreen() {
 
     setSaving(true);
     try {
-      const result = workoutId
-        ? await updateWorkout(workoutId, data)
-        : await createWorkout(data);
-      if (!result.success) {
-        Alert.alert('Erro', result.errors.join(', '));
+      if (workoutId) {
+        const result = await updateWorkout(workoutId, data);
+        if (result.success) router.back();
+        else Alert.alert('Erro', result.errors.join(', '));
         return;
       }
-      router.back();
+      const result = await createWorkout(data);
+      if (result.success && result.id) {
+        // replace: ao sair do treino, volta para a lista e não para o editor
+        router.replace(getWorkoutRoute({ id: result.id, exerciseType: data.exerciseType }, { startNow: true }));
+      } else {
+        Alert.alert('Erro', result.errors.join(', '));
+      }
     } catch {
       Alert.alert('Erro', 'Não foi possível salvar o treino');
     } finally {
@@ -229,7 +235,7 @@ export default function WorkoutEditorScreen() {
               value={sets}
               onValueChange={v => updateNumber('sets', v)}
               min={1}
-              max={99}
+              max={100}
               unit="séries"
               error={errors.sets}
               style={styles.inputItem}
@@ -243,7 +249,7 @@ export default function WorkoutEditorScreen() {
               value={repsPerSet}
               onValueChange={v => updateNumber('repsPerSet', v)}
               min={1}
-              max={99}
+              max={100}
               unit="reps"
               error={errors.repsPerSet}
               style={styles.inputItem}

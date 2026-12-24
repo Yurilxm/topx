@@ -31,3 +31,42 @@ coverage/
 # Native folders (managed by Prebuild / EAS Build)
 android/
 ios/
+
+# Artefatos e caches de build
+build/
+artifacts/
+.gradle/
+.kotlin/
+.cxx/
+*.apk
+*.aab
+*.ipa
+*.tsbuildinfo
+.eslintcache
+.cache/
+.metro-health-check*
+
+# Chaves e credenciais
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+credentials.json
+keystore.properties
+.env.*
+!.env.example
+
+# Arquivos locais de assistentes de IA (o CLAUDE.md do projeto é versionado)
+.claude/
+CLAUDE.local.md
+.cursor/
+.aider*
+.codex/
+.gemini/
+
+# Temporários
+tmp/
+*.tmp
+*.bak

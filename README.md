@@ -17,7 +17,7 @@ O "Top" define o intervalo entre repetições: a cada bip, você faz **uma flex�
 
 ### Séries livres
 
-Para exercícios sem ritmo fixo. Só a preparação e o descanso têm cronômetro: a série dura o quanto você precisar e termina ao tocar em **Concluir série**. Contar as repetições com − e + é opcional; sem contar, vale a meta. O resumo mostra o tempo real e as reps feitas.
+Para exercícios sem ritmo fixo. Só a preparação e o descanso têm cronômetro: a série dura o quanto você precisar e termina ao tocar em **Concluir série**. Contar as repetições é opcional: use − e +, ou toque no número para digitar (até 999). Sem contar, vale a meta. O resumo mostra o tempo real e as reps de cada série, com a diferença para o planejado.
 
 Cada modo guarda os próprios números no editor: alternar entre eles não mistura valores.
 
@@ -28,7 +28,10 @@ Cada modo guarda os próprios números no editor: alternar entre eles não mistu
 - **Feedback sonoro** - Bipes distintos para cada fase (prep, rep, fim de série, descanso, completo)
 - **Feedback háptico** - Vibração leve nos bipes, média nas transições
 - **Manter tela acordada** - Durante o treino ativo
+- **Criar e começar** - Salva o treino novo e já inicia a preparação
 - **Auto-início** - Opção para começar automaticamente ao entrar na tela
+- **Relatório por série** - Repetições feitas em cada série ao final do treino
+- **Saída protegida** - O botão voltar do Android pede confirmação durante o treino
 - **Pular descanso** - Avança direto para a próxima série
 - **Histórico** - Salva treinos concluídos com data e duração
 - **Editor de treinos** - Crie treinos personalizados (séries, reps, top, descanso, preparação)

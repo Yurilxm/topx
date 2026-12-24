@@ -27,7 +27,8 @@ interface WorkoutContextValue {
   workouts: Workout[];
   isLoading: boolean;
   refreshWorkouts: () => Promise<void>;
-  createWorkout: (data: Parameters<typeof createWorkoutFromForm>[0]) => Promise<{ success: boolean; errors: string[] }>;
+  /** Em caso de sucesso, `id` é o do treino criado. */
+  createWorkout: (data: Parameters<typeof createWorkoutFromForm>[0]) => Promise<{ success: boolean; errors: string[]; id?: string }>;
   editWorkout: (id: string, data: Parameters<typeof createWorkoutFromForm>[0]) => Promise<{ success: boolean; errors: string[] }>;
   removeWorkout: (id: string) => Promise<void>;
   copyWorkout: (id: string) => Promise<void>;
@@ -58,9 +59,9 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     if (!workout || errors.length > 0) {
       return { success: false, errors };
     }
-    await addWorkout(workout);
+    const id = await addWorkout(workout);
     await refreshWorkouts();
-    return { success: true, errors: [] };
+    return { success: true, errors: [], id };
   }, [refreshWorkouts]);
 
   const editWorkout = useCallback(async (id: string, data: Parameters<typeof createWorkoutFromForm>[0]) => {

@@ -14,6 +14,8 @@ import { useSettings } from './useSettings';
 
 interface UseTimerOptions {
   workout: Workout;
+  /** Começa sozinho, mesmo com o ajuste "Início automático" desligado. */
+  startNow?: boolean;
   onComplete?: () => void;
 }
 
@@ -28,13 +30,12 @@ interface UseTimerReturn {
   reset: () => void;
 }
 
-export function useTimer({ workout, onComplete }: UseTimerOptions): UseTimerReturn {
+export function useTimer({ workout, startNow = false, onComplete }: UseTimerOptions): UseTimerReturn {
   const { sounds: soundsEnabled, haptics: hapticsEnabled, autoStart } = useSettings();
 
   // Use refs for settings to avoid recreating engine when settings load
   const soundsEnabledRef = useRef(soundsEnabled);
   const hapticsEnabledRef = useRef(hapticsEnabled);
-  const autoStartRef = useRef(autoStart);
 
   useEffect(() => {
     soundsEnabledRef.current = soundsEnabled;
@@ -43,10 +44,6 @@ export function useTimer({ workout, onComplete }: UseTimerOptions): UseTimerRetu
   useEffect(() => {
     hapticsEnabledRef.current = hapticsEnabled;
   }, [hapticsEnabled]);
-
-  useEffect(() => {
-    autoStartRef.current = autoStart;
-  }, [autoStart]);
 
   const [state, setState] = useState<TimerState>({
     phase: 'preparing',
@@ -101,12 +98,14 @@ export function useTimer({ workout, onComplete }: UseTimerOptions): UseTimerRetu
     };
   }, [workout, onComplete]);
 
-  // Auto-start se habilitado nas configurações
+  // Início automático: só uma vez, para não desfazer uma pausa na preparação
+  const shouldStart = startNow || autoStart;
+  const autoStartedRef = useRef(false);
   useEffect(() => {
-    if (autoStartRef.current && !isRunning && state.isPaused && state.phase === 'preparing') {
-      engineRef.current?.start();
-    }
-  }, [autoStart, isRunning, state.isPaused, state.phase]);
+    if (!shouldStart || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    engineRef.current?.start();
+  }, [shouldStart]);
 
   const start = useCallback(() => {
     engineRef.current?.start();
