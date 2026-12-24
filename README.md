@@ -1,10 +1,12 @@
-# TopX - Treino de Flexão no Top
+# TopX - Flexões no Top e séries livres
 
-Aplicativo React Native/Expo para treinos de flexão no estilo "Top" (uma repetição a cada intervalo).
+Aplicativo React Native/Expo com dois modos de treino: flexão no estilo "Top" (uma repetição a cada intervalo) e séries livres (barra, abdominal, agachamento…).
 
 ## 🎯 Sobre
 
-O TopX é um timer especializado para treinos de flexão no método "Top". O "Top" define o intervalo entre repetições: a cada bip, você faz **uma flexão** e permanece na posição (prancha alta) até o próximo bip.
+### Flexão (Top)
+
+O "Top" define o intervalo entre repetições: a cada bip, você faz **uma flexão** e permanece na posição (prancha alta) até o próximo bip.
 
 **Exemplos:**
 - **Top 2**: Bip a cada 2 segundos → faz 1 flexão, fica em prancha alta ~1s, próximo bip
@@ -12,6 +14,12 @@ O TopX é um timer especializado para treinos de flexão no método "Top". O "To
 - **Top 10**: Intervalo maior, mais tempo em isometria
 
 > O foco não é "fazer a flexão devagar" (embora possa), mas sim **manter a tensão** na posição de flexão entre os bipes. O treino alterna trabalho (flexão + isometria) e descanso entre séries.
+
+### Séries livres
+
+Para exercícios sem ritmo fixo. Só a preparação e o descanso têm cronômetro: a série dura o quanto você precisar e termina ao tocar em **Concluir série**. Contar as repetições com − e + é opcional; sem contar, vale a meta. O resumo mostra o tempo real e as reps feitas.
+
+Cada modo guarda os próprios números no editor: alternar entre eles não mistura valores.
 
 ## ✨ Funcionalidades
 
@@ -31,8 +39,8 @@ O TopX é um timer especializado para treinos de flexão no método "Top". O "To
 | Tecnologia | Versão |
 |------------|--------|
 | Expo SDK | 58 |
-| Expo Router | v3 |
-| React Native | 0.76 |
+| Expo Router | 58 |
+| React Native | 0.88 |
 | React | 19 |
 | TypeScript | Strict mode |
 | Áudio | expo-audio (SDK 58+) |
@@ -90,10 +98,18 @@ eas build --platform all --profile production
 ### Build Local (Android)
 
 ```bash
-# Gerar APK debug localmente
-npx expo run:android --variant debug
+# JDK 17 e ANDROID_HOME configurados
+npx expo prebuild -p android --clean --no-install
+cd android
+./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a   # no PowerShell: .\gradlew.bat
 
-# APK fica em: android/app/build/outputs/apk/debug/app-debug.apk
+# APK: android/app/build/outputs/apk/release/app-release.apk
+```
+
+Esse APK já leva o JavaScript e roda sem o Metro. Ele é assinado com a chave de testes do modelo do Expo: serve para instalar por USB, não para publicar. Um APK do EAS tem outra assinatura, então é preciso desinstalar um para instalar o outro (o que apaga treinos e histórico).
+
+```bash
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ## 🧪 Testes
@@ -113,14 +129,32 @@ npm test -- --watch
 
 ```bash
 # TypeScript type check
-npx tsc --noEmit
+npm run typecheck
 
 # Expo doctor (dependências, configuração)
 npx expo-doctor
 
 # Lint
-npx eslint src/
+npm run lint
 ```
+
+Os testes em `e2e/` (Detox) não rodam hoje: falta a configuração nativa do Detox.
+
+## 🎨 Ícone e splash
+
+Tudo sai de um desenho só, `assets/icon.svg`. Para mudar a arte, edite o SVG e rode `npm run generate-assets`.
+
+Para usar uma arte rasterizada final, substitua os PNGs mantendo nome e tamanho (e não rode mais o gerador, que os sobrescreve):
+
+| Arquivo em `assets/` | Tamanho | Onde aparece | Cuidados |
+|---|---|---|---|
+| `adaptive-icon.png` | 1024×1024 | Ícone no Android | Fundo transparente; desenho dentro do círculo central de 61% |
+| `monochrome-icon.png` | 1024×1024 | Ícone temático do Android 13+ | Só branco sobre transparente; mesma margem |
+| `splash-logo.png` | 1024×1024 | Tela de abertura | Fundo transparente; o Android 12+ recorta em círculo |
+| `icon.png` | 1024×1024 | iOS e uso geral | Fundo preto, sem transparência |
+| `favicon.png` | 48×48 | Web | — |
+
+O fundo (`#000000`) fica no `app.json`, em `adaptiveIcon.backgroundColor` e no plugin `expo-splash-screen`. Os arquivos em `android/app/src/main/res` são gerados a partir desses: depois de trocar uma imagem, rode `expo prebuild --clean` e refaça o APK.
 
 ## 📁 Estrutura do Projeto
 
@@ -129,7 +163,8 @@ topx/
 ├── src/
 │   ├── app/                    # Expo Router (file-based routing)
 │   │   ├── (auth)/            # Rotas que requerem treino selecionado
-│   │   │   ├── workout.tsx    # Tela do timer ativo
+│   │   │   ├── workout.tsx    # Treino de flexão (Top)
+│   │   │   ├── workout-manual.tsx # Treino de séries livres
 │   │   │   ├── summary.tsx    # Resumo pós-treino
 │   │   │   └── editor.tsx     # Editor de treino
 │   │   ├── (tabs)/            # Abas principais
@@ -144,6 +179,7 @@ topx/
 │   │   ├── Input.tsx          # NumberInput com +/- e validação
 │   │   └── Loading.tsx
 │   ├── constants/             # Constantes centralizadas
+│   │   ├── modes.ts           # Nomes e textos dos dois modos
 │   │   ├── settings.ts        # STORAGE_KEYS, SETTINGS_DEFAULTS
 │   │   └── theme.ts           # Cores, espaçamento, PhaseConfig
 │   ├── context/               # React Context
@@ -151,6 +187,7 @@ topx/
 │   ├── hooks/                 # Custom hooks
 │   │   ├── useHistory.ts
 │   │   ├── useKeepAwake.ts
+│   │   ├── useSeriesSession.ts # Sessão de séries livres
 │   │   ├── useSettings.ts     # SecureStore + AsyncStorage fallback
 │   │   └── useTimer.ts        # Wrapper do TimerEngine
 │   ├── types/                 # TypeScript types
@@ -159,11 +196,15 @@ topx/
 │   └── utils/                 # Lógica pura (testável)
 │       ├── audio.ts           # SoundManager (expo-audio, lazy load)
 │       ├── computeTimerState.ts  # Estado do timer (unificado)
-│       ├── format.ts          # formatTime, formatDuration
+│       ├── editorForm.ts      # Formulário do editor, um rascunho por modo
+│       ├── format.ts          # formatTime, formatDuration, resumo do treino
 │       ├── historyStorage.ts  # Persistência de histórico
+│       ├── jsonStore.ts       # Leitura/gravação segura de listas
+│       ├── seriesSession.ts   # Regras das séries livres
 │       ├── storage.ts         # Persistência de treinos
 │       └── timerEngine.ts     # Engine baseada em timestamps absolutos
-├── __tests__/                 # Testes unitários e integração
+├── __tests__/                 # Testes unitários, de integração e de tela
+├── test-utils/                # Apoio aos testes de tela
 ├── assets/                    # Ícones, splash, favicon
 ├── app.json                   # Configuração Expo
 ├── package.json
@@ -171,7 +212,7 @@ topx/
 └── jest.config.js
 ```
 
-## ⏱ Como o Timer Funciona
+## ⏱ Como o Timer Funciona (modo Flexão)
 
 ### Timeline Baseada em Timestamps Absolutos
 
@@ -215,14 +256,7 @@ Todas as settings usam `SecureStore` com fallback para `AsyncStorage`:
 
 ## 🎨 Theme / PhaseConfig
 
-```typescript
-PhaseConfig = {
-  preparing: { label: 'Preparação', color: '#4ECDC4', icon: 'timer-outline', emoji: '⏱' },
-  working:   { label: 'Flexão',     color: '#00D4AA', icon: 'flash-outline', emoji: '💪' },
-  resting:   { label: 'Descanso',   color: '#3B82F6', icon: 'moon-outline',  emoji: '😴' },
-  completed: { label: 'Completo',   color: '#8B5CF6', icon: 'checkmark-circle', emoji: '🏆' },
-}
-```
+As cores, os rótulos e os ícones de cada fase ficam em `PhaseConfig`, em `src/constants/theme.ts`.
 
 ## 📝 Validação de Treino
 
@@ -231,7 +265,7 @@ PhaseConfig = {
 | `name` | Obrigatório, máx 50 caracteres |
 | `sets` | 1-100 |
 | `repsPerSet` | 1-100 |
-| `top` | 1-10 segundos |
+| `top` | 1-10 segundos (só no modo Flexão) |
 | `restSeconds` | 0-300 segundos |
 | `prepSeconds` | 0-60 segundos |
 
@@ -262,13 +296,6 @@ eas build --platform all --profile production
 # Gera .aab (Android) e .ipa (iOS) para submissão às lojas
 ```
 
-### Variáveis de Ambiente (EAS)
-
-```bash
-# Definir secrets se necessário
-eas secret:create --name EXPO_PUBLIC_API_URL --value "https://api.exemplo.com"
-```
-
 ## 🤝 Contribuindo
 
 1. Fork o projeto
@@ -277,10 +304,6 @@ eas secret:create --name EXPO_PUBLIC_API_URL --value "https://api.exemplo.com"
 4. Push: `git push origin feature/nova-funcionalidade`
 5. Abra Pull Request
 
-## 📄 Licença
-
-MIT License - veja [LICENSE](LICENSE) para detalhes.
-
 ---
 
-**Desenvolvido usando** Expo SDK 58 + React Native 0.76 + TypeScript
+**Desenvolvido usando** Expo SDK 58 + React Native 0.88 + TypeScript
