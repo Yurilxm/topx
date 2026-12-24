@@ -5,7 +5,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*'],
+    ignores: ['dist/*', 'android/*', 'ios/*'],
     languageOptions: {
       globals: {
         jest: 'readonly',
@@ -20,6 +20,8 @@ module.exports = defineConfig([
         require: 'readonly',
         module: 'readonly',
         console: 'readonly',
+        __dirname: 'readonly',
+        process: 'readonly',
       },
     },
   },
